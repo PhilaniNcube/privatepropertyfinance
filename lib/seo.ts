@@ -89,6 +89,13 @@ const PATH_KEYWORDS: Record<string, string[]> = {
     "Hong Kong investor UK buy-to-let case study",
     "Nigerian investor UK mortgage case study",
   ],
+  "/blog": [
+    "UK property finance insights",
+    "commercial mortgage guides UK",
+    "bridging loan guides UK",
+    "development finance commentary UK",
+    "foreign national buy-to-let UK guide",
+  ],
 };
 
 type MetadataInput = {
@@ -97,6 +104,16 @@ type MetadataInput = {
   path: string;
   noindex?: boolean;
   keywords?: string[];
+  openGraphType?: "website" | "article";
+  publishedTime?: string;
+  modifiedTime?: string;
+  authors?: string[];
+  image?: {
+    url: string;
+    width?: number;
+    height?: number;
+    alt: string;
+  };
 };
 
 export function pageMetadata({
@@ -105,6 +122,11 @@ export function pageMetadata({
   path,
   noindex = false,
   keywords,
+  openGraphType = "website",
+  publishedTime,
+  modifiedTime,
+  authors,
+  image,
 }: MetadataInput): Metadata {
   const isNoIndex =
     noindex ||
@@ -112,6 +134,12 @@ export function pageMetadata({
     process.env.NEXT_PUBLIC_NOINDEX === "true";
 
   const resolvedKeywords = keywords ?? PATH_KEYWORDS[path] ?? DEFAULT_KEYWORDS;
+  const ogImage = image ?? {
+    url: "/opengraph-image",
+    width: 1200,
+    height: 630,
+    alt: "Private Property Finance — UK property finance brokers",
+  };
 
   return {
     title,
@@ -121,28 +149,36 @@ export function pageMetadata({
       canonical: path,
       languages: buildLanguageAlternates(path),
     },
-    openGraph: {
-      type: "website",
-      locale: "en_GB",
-      alternateLocale: ["en_US", "en_HK", "en_SG", "en_AE", "en_AU"],
-      siteName: SITE.name,
-      title,
-      description,
-      url: path,
-      images: [
-        {
-          url: "/opengraph-image",
-          width: 1200,
-          height: 630,
-          alt: "Private Property Finance — UK property finance brokers",
-        },
-      ],
-    },
+    openGraph:
+      openGraphType === "article"
+        ? {
+            type: "article",
+            locale: "en_GB",
+            alternateLocale: ["en_US", "en_HK", "en_SG", "en_AE", "en_AU"],
+            siteName: SITE.name,
+            title,
+            description,
+            url: path,
+            ...(publishedTime ? { publishedTime } : {}),
+            ...(modifiedTime ? { modifiedTime } : {}),
+            ...(authors && authors.length > 0 ? { authors } : {}),
+            images: [ogImage],
+          }
+        : {
+            type: "website",
+            locale: "en_GB",
+            alternateLocale: ["en_US", "en_HK", "en_SG", "en_AE", "en_AU"],
+            siteName: SITE.name,
+            title,
+            description,
+            url: path,
+            images: [ogImage],
+          },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: ["/opengraph-image"],
+      images: [ogImage.url],
     },
     robots: isNoIndex
       ? { index: false, follow: false }

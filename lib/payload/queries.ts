@@ -1,5 +1,10 @@
+import { cache } from "react";
 import config from "@payload-config";
 import { getPayload } from "payload";
+import {
+  ARTICLE_CATEGORY_LABELS,
+  type BlogArticleSummary,
+} from "@/lib/content/blog";
 import {
   CASE_STUDIES,
   getCaseStudy,
@@ -7,37 +12,10 @@ import {
 } from "@/lib/content/case-studies";
 import type { Article, Media, Project } from "@/payload-types";
 
-export const ARTICLE_CATEGORY_LABELS: Record<Article["category"], string> = {
-  "commercial-mortgages": "Commercial Mortgages",
-  "bridging-loans": "Bridging Loans",
-  "development-finance": "Development Finance",
-  "foreign-national-buy-to-let": "Foreign National Buy-to-Let",
-  "market-insights": "Market Insights",
-  guides: "Guides",
-};
+export { ARTICLE_CATEGORY_LABELS, type BlogArticleSummary };
 
-export type BlogArticle = {
-  id: number;
-  title: string;
-  slug: string;
-  excerpt: string;
-  category: Article["category"];
-  categoryLabel: string;
-  featuredImage: {
-    src: string;
-    alt: string;
-    width?: number | null;
-    height?: number | null;
-  } | null;
+export type BlogArticle = BlogArticleSummary & {
   content: Article["content"];
-  author: string;
-  publishedAt: string | null;
-  readTimeMinutes: number | null;
-  relatedServiceSlug: Article["relatedServiceSlug"] | null;
-  seo: {
-    metaTitle: string | null;
-    metaDescription: string | null;
-  };
 };
 
 async function getPayloadClient() {
@@ -100,6 +78,7 @@ function mapArticleToBlogArticle(doc: Article): BlogArticle {
     content: doc.content,
     author: doc.author || "Private Property Finance Team",
     publishedAt: doc.publishedAt ?? doc.createdAt ?? null,
+    updatedAt: doc.updatedAt ?? null,
     readTimeMinutes: doc.readTimeMinutes ?? null,
     relatedServiceSlug: doc.relatedServiceSlug ?? null,
     seo: {
@@ -214,7 +193,7 @@ export async function getProjectBySlug(
   return getCaseStudy(slug);
 }
 
-export async function getArticles(): Promise<BlogArticle[]> {
+export const getArticles = cache(async (): Promise<BlogArticle[]> => {
   try {
     const payload = await getPayloadClient();
     const res = await payload.find({
@@ -234,36 +213,58 @@ export async function getArticles(): Promise<BlogArticle[]> {
     console.warn("Unable to load blog articles from Payload:", error);
     return [];
   }
-}
+});
 
-export async function getArticleBySlug(
-  slug: string,
-): Promise<BlogArticle | null> {
-  try {
-    const payload = await getPayloadClient();
-    const res = await payload.find({
-      collection: "articles",
-      where: {
-        and: [
-          {
-            slug: {
-              equals: slug,
+export const getArticleBySlug = cache(
+  async (slug: string): Promise<BlogArticle | null> => {
+    try {
+      const payload = await getPayloadClient();
+      const res = await payload.find({
+        collection: "articles",
+        where: {
+          and: [
+            {
+              slug: {
+                equals: slug,
+              },
             },
-          },
-          {
-            _status: {
-              equals: "published",
+            {
+              _status: {
+                equals: "published",
+              },
             },
-          },
-        ],
-      },
-      limit: 1,
-      depth: 1,
-    });
+          ],
+        },
+        limit: 1,
+        depth: 1,
+      });
 
-    return res.docs[0] ? mapArticleToBlogArticle(res.docs[0]) : null;
-  } catch (error) {
-    console.warn(`Unable to load blog article "${slug}" from Payload:`, error);
-    return null;
-  }
-}
+      return res.docs[0] ? mapArticleToBlogArticle(res.docs[0]) : null;
+    } catch (error) {
+      console.warn(`Unable to load blog article "${slug}" from Payload:`, error);
+      return null;
+    }
+  },
+);
+
+export const getRelatedArticles = cache(
+  async (
+    currentSlug: string,
+    category: Article["category"],
+    limit = 3,
+  ): Promise<BlogArticleSummary[]> => {
+    const articles = await getArticles();
+    const others = articles.filter((article) => article.slug !== currentSlug);
+
+    const sameCategory = others.filter(
+      (article) => article.category === category,
+    );
+    const otherCategories = others.filter(
+      (article) => article.category !== category,
+    );
+
+    return [...sameCategory, ...otherCategories]
+      .slice(0, limit)
+      .map(({ content: _content, ...summary }) => summary);
+  },
+);

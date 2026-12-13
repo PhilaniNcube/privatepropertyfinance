@@ -5,13 +5,23 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { RichText } from "@payloadcms/richtext-lexical/react";
 import { Breadcrumbs } from "@/components/site/breadcrumbs";
-import { Container, Section } from "@/components/site/section";
+import { BlogArticleCard } from "@/components/site/blog-article-card";
+import {
+  Container,
+  Section,
+  SectionHeading,
+  TextLink,
+} from "@/components/site/section";
 import { CtaBand } from "@/components/site/cta-band";
 import { JsonLd } from "@/components/seo/json-ld";
+import { formatPublishedDate } from "@/lib/content/blog";
 import { SERVICES } from "@/lib/content/services";
-import { SITE } from "@/lib/content/site";
-import { getArticleBySlug } from "@/lib/payload/queries";
-import { breadcrumbSchema } from "@/lib/schema";
+import {
+  getArticleBySlug,
+  getArticles,
+  getRelatedArticles,
+} from "@/lib/payload/queries";
+import { blogArticleSchema, breadcrumbSchema } from "@/lib/schema";
 import { pageMetadata } from "@/lib/seo";
 
 export const revalidate = 60;
@@ -20,15 +30,9 @@ type Props = {
   params: Promise<{ slug: string }>;
 };
 
-function formatPublishedDate(dateValue: string | null): string | null {
-  if (!dateValue) return null;
-  const parsed = new Date(dateValue);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(parsed);
+export async function generateStaticParams() {
+  const articles = await getArticles();
+  return articles.map((article) => ({ slug: article.slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -47,6 +51,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       article.seo.metaTitle || `${article.title} | Private Property Finance`,
     description: article.seo.metaDescription || article.excerpt,
     path: `/blog/${article.slug}`,
+    openGraphType: "article",
+    publishedTime: article.publishedAt ?? undefined,
+    modifiedTime: article.updatedAt ?? undefined,
+    authors: article.author ? [article.author] : undefined,
+    image: article.featuredImage
+      ? {
+          url: article.featuredImage.src,
+          width: article.featuredImage.width ?? undefined,
+          height: article.featuredImage.height ?? undefined,
+          alt: article.featuredImage.alt,
+        }
+      : undefined,
   });
 }
 
@@ -58,32 +74,15 @@ export default async function BlogArticlePage({ params }: Props) {
     notFound();
   }
 
+  const relatedArticles = await getRelatedArticles(
+    article.slug,
+    article.category,
+    3,
+  );
   const formattedDate = formatPublishedDate(article.publishedAt);
   const relatedService = article.relatedServiceSlug
     ? SERVICES.find((service) => service.slug === article.relatedServiceSlug)
     : undefined;
-
-  const articleJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: article.title,
-    description: article.seo.metaDescription || article.excerpt,
-    url: `${SITE.url}/blog/${article.slug}`,
-    ...(article.publishedAt ? { datePublished: article.publishedAt } : {}),
-    ...(article.featuredImage
-      ? {
-          image: article.featuredImage.src.startsWith("http")
-            ? article.featuredImage.src
-            : `${SITE.url}${article.featuredImage.src}`,
-        }
-      : {}),
-    author: {
-      "@type": "Organization",
-      name: article.author || SITE.name,
-    },
-    publisher: { "@id": `${SITE.url}/#organisation` },
-    mainEntityOfPage: `${SITE.url}/blog/${article.slug}`,
-  };
 
   return (
     <>
@@ -141,14 +140,19 @@ export default async function BlogArticlePage({ params }: Props) {
             <div
               className={[
                 "max-w-[65ch] text-[length:var(--text-body)] leading-[1.68] text-ink/85",
-                "[&_h2]:mt-10 [&_h2]:mb-4 [&_h2]:font-serif [&_h2]:text-[length:var(--text-heading)] [&_h2]:leading-[1.12] [&_h2]:tracking-[-0.02em] [&_h2]:text-ppf-green",
-                "[&_h3]:mt-8 [&_h3]:mb-3 [&_h3]:font-serif [&_h3]:text-[length:var(--text-body)] [&_h3]:font-semibold [&_h3]:leading-snug [&_h3]:text-ppf-green",
-                "[&_h4]:mt-6 [&_h4]:mb-2 [&_h4]:font-serif [&_h4]:text-[length:var(--text-body)] [&_h4]:font-semibold [&_h4]:text-ppf-green",
+                "[&_h2]:mb-4 [&_h2]:mt-10 [&_h2]:font-serif [&_h2]:text-[length:var(--text-heading)] [&_h2]:leading-[1.12] [&_h2]:tracking-[-0.02em] [&_h2]:text-ppf-green",
+                "[&_h3]:mb-3 [&_h3]:mt-8 [&_h3]:font-serif [&_h3]:text-[length:var(--text-body)] [&_h3]:font-semibold [&_h3]:leading-snug [&_h3]:text-ppf-green",
+                "[&_h4]:mb-2 [&_h4]:mt-6 [&_h4]:font-serif [&_h4]:text-[length:var(--text-body)] [&_h4]:font-semibold [&_h4]:text-ppf-green",
                 "[&_p]:mb-5",
+                "[&_strong]:font-semibold [&_strong]:text-ppf-green",
                 "[&_ul]:mb-5 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6",
                 "[&_ol]:mb-5 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6",
                 "[&_blockquote]:my-6 [&_blockquote]:border-l-2 [&_blockquote]:border-ppf-mid [&_blockquote]:pl-5 [&_blockquote]:font-serif [&_blockquote]:text-[length:var(--text-body)] [&_blockquote]:leading-[1.68] [&_blockquote]:text-ppf-green",
                 "[&_a]:font-semibold [&_a]:text-ppf-green [&_a]:underline [&_a]:decoration-ppf-mid/60 [&_a]:underline-offset-4 hover:[&_a]:text-ppf-ink",
+                "[&_img]:my-6 [&_img]:h-auto [&_img]:w-full",
+                "[&_table]:my-6 [&_table]:w-full [&_table]:border-collapse [&_table]:text-left [&_table]:text-[length:var(--text-sm)]",
+                "[&_th]:border-b [&_th]:border-line [&_th]:px-3 [&_th]:py-2.5 [&_th]:font-semibold [&_th]:text-ppf-green",
+                "[&_td]:border-b [&_td]:border-line [&_td]:px-3 [&_td]:py-2.5 [&_td]:tabular-nums",
                 "[&_hr]:my-8 [&_hr]:border-line",
               ].join(" ")}
             >
@@ -160,9 +164,7 @@ export default async function BlogArticlePage({ params }: Props) {
                 <h2 className="font-serif text-[length:var(--text-body)] font-semibold text-ppf-green">
                   {relatedService.name}
                 </h2>
-                <p className="mt-2 body-copy">
-                  {relatedService.card.body}
-                </p>
+                <p className="mt-2 body-copy">{relatedService.card.body}</p>
                 <Link
                   href={`/${relatedService.slug}`}
                   className="mt-4 inline-flex items-center gap-1.5 font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green underline decoration-ppf-mid/50 underline-offset-4 transition-colors duration-180 hover:text-ppf-ink"
@@ -186,8 +188,24 @@ export default async function BlogArticlePage({ params }: Props) {
         </Container>
       </Section>
 
+      {relatedArticles.length > 0 ? (
+        <Section tone="cream" className="border-t border-line">
+          <Container>
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <SectionHeading title="More insights & articles" />
+              <TextLink href="/blog">View all articles</TextLink>
+            </div>
+            <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {relatedArticles.map((related) => (
+                <BlogArticleCard key={related.id} article={related} />
+              ))}
+            </div>
+          </Container>
+        </Section>
+      ) : null}
+
       <CtaBand />
-      <JsonLd data={articleJsonLd} />
+      <JsonLd data={blogArticleSchema(article)} />
       <JsonLd
         data={breadcrumbSchema([
           { name: "Home", path: "/" },

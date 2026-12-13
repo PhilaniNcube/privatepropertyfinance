@@ -2,6 +2,7 @@ import { SITE } from "./content/site";
 import { SERVICES, type Service } from "./content/services";
 import type { TeamMember } from "./content/team";
 import type { CaseStudy } from "./content/case-studies";
+import type { BlogArticleSummary } from "./content/blog";
 
 const ORGANISATION_ID = `${SITE.url}/#organisation`;
 const WEBSITE_ID = `${SITE.url}/#website`;
@@ -389,5 +390,60 @@ export function personSchema(member: TeamMember) {
     worksFor: { "@id": ORGANISATION_ID },
     knowsAbout: member.focus,
     ...(member.linkedin ? { sameAs: [member.linkedin] } : {}),
+  };
+}
+
+export function blogArticleSchema(article: BlogArticleSummary) {
+  const url = `${SITE.url}/blog/${article.slug}`;
+  const authorName = article.author || SITE.name;
+  const isOrganisationAuthor =
+    authorName === SITE.name ||
+    authorName === `${SITE.name} Team`;
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "@id": `${url}#article`,
+    headline: article.title,
+    description: article.seo.metaDescription || article.excerpt,
+    url,
+    inLanguage: "en-GB",
+    articleSection: article.categoryLabel,
+    ...(article.publishedAt ? { datePublished: article.publishedAt } : {}),
+    ...(article.updatedAt ? { dateModified: article.updatedAt } : {}),
+    ...(article.featuredImage
+      ? {
+          image: article.featuredImage.src.startsWith("http")
+            ? article.featuredImage.src
+            : `${SITE.url}${article.featuredImage.src}`,
+        }
+      : {}),
+    author: isOrganisationAuthor
+      ? {
+          "@type": "Organization",
+          name: authorName,
+          url: SITE.url,
+        }
+      : {
+          "@type": "Person",
+          name: authorName,
+        },
+    publisher: { "@id": ORGANISATION_ID },
+    mainEntityOfPage: url,
+  };
+}
+
+export function blogListSchema(articles: BlogArticleSummary[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    "@id": `${SITE.url}/blog#blog`,
+    name: "Private Property Finance Insights & Articles",
+    description:
+      "Practical guides, lender appetite notes and market insights on UK commercial mortgages, bridging loans, development finance and foreign national buy-to-let.",
+    url: `${SITE.url}/blog`,
+    inLanguage: "en-GB",
+    publisher: { "@id": ORGANISATION_ID },
+    blogPost: articles.map(blogArticleSchema),
   };
 }

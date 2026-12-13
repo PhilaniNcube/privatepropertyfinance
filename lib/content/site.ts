@@ -49,5 +49,6 @@ export const NAV_LINKS = [
     ],
   },
   { label: "Completed Transactions", href: "/case-studies" },
+  { label: "Blog", href: "/blog" },
   { label: "Contact Us", href: "/contact-us" },
 ];

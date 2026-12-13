@@ -72,6 +72,7 @@ export default function Footer() {
                 { label: "Meet the Team", href: "/team" },
                 { label: "Services", href: "/services" },
                 { label: "Completed Transactions", href: "/case-studies" },
+                { label: "Blog", href: "/blog" },
                 { label: "Contact Us", href: "/contact-us" },
                 { label: "Privacy Policy", href: "/privacy-policy" },
                 { label: "Cookie Policy", href: "/cookie-policy" },

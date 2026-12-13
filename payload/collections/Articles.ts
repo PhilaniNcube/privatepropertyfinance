@@ -56,14 +56,22 @@ export const Articles: CollectionConfig = {
     afterChange: [
       async ({ doc }) => {
         await safeRevalidatePaths(
-          ["/blog", doc?.slug ? `/blog/${doc.slug}` : ""].filter(Boolean),
+          [
+            "/blog",
+            "/sitemap.xml",
+            doc?.slug ? `/blog/${doc.slug}` : "",
+          ].filter(Boolean),
         );
       },
     ],
     afterDelete: [
       async ({ doc }) => {
         await safeRevalidatePaths(
-          ["/blog", doc?.slug ? `/blog/${doc.slug}` : ""].filter(Boolean),
+          [
+            "/blog",
+            "/sitemap.xml",
+            doc?.slug ? `/blog/${doc.slug}` : "",
+          ].filter(Boolean),
         );
       },
     ],

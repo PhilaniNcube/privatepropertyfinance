@@ -108,8 +108,8 @@ const nextConfig: NextConfig = {
       },
       // Other retired URLs
       { source: "/projects", destination: "/case-studies", permanent: true },
-      { source: "/blogs", destination: "/", permanent: true },
-      { source: "/blogs/:slug*", destination: "/", permanent: true },
+      { source: "/blogs", destination: "/blog", permanent: true },
+      { source: "/blogs/:slug*", destination: "/blog", permanent: true },
       {
         source: "/resources/privacy-policy",
         destination: "/privacy-policy",

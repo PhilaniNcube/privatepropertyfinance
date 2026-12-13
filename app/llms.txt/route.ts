@@ -51,6 +51,7 @@ export async function GET() {
     `- [Meet the Team](${SITE.url}/team): ${activeTeam
       .map((m) => `${m.name} (${m.role}${m.location ? `, ${m.location}` : ""})`)
       .join("; ")}.`,
+    `- [Blog & Insights](${SITE.url}/blog): Practical guides, lender appetite notes, and commentary on UK commercial mortgages, bridging loans, development finance, and overseas buy-to-let.`,
     `- [Contact & Online Deal Enquiry](${SITE.url}/contact-us): Interactive deal calculator and direct broker contact.`,
     "",
     "## Regulatory Notice",
