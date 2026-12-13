@@ -297,7 +297,9 @@ export function caseStudySchema(study: CaseStudy) {
     headline: study.headline,
     description: `${study.challenge} ${study.outcome}`,
     url: `${SITE.url}/case-studies#${study.slug}`,
-    image: `${SITE.url}${study.image.src}`,
+    image: study.image.src.startsWith("http")
+      ? study.image.src
+      : `${SITE.url}${study.image.src}`,
     author: { "@id": ORGANISATION_ID },
     publisher: { "@id": ORGANISATION_ID },
     about: {

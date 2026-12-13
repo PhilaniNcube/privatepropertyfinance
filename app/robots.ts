@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 import { SITE } from "@/lib/content/site";
 
 const DISALLOWED_PATHS = [
-  "/studio",
   "/luxury-asset-finance",
   "/design-preview",
+  "/admin/",
   "/api/",
 ];
 

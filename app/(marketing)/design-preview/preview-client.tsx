@@ -82,7 +82,7 @@ export function DesignPreviewClient() {
 
       {/* Live Interactive Direction Preview Frame */}
       <div
-        className={`mx-auto overflow-hidden rounded-[3px] border border-line bg-cream shadow-sm transition-all ${
+        className={`mx-auto overflow-hidden rounded-[3px] border border-line bg-cream shadow-sm transition-[max-width] duration-200 ${
           viewportMode === "mobile" ? "max-w-[390px]" : "w-full"
         }`}
       >
@@ -110,8 +110,7 @@ export function DesignPreviewClient() {
               }
             >
               <div className={viewportMode === "mobile" ? "" : "lg:col-span-6"}>
-                <p className="eyebrow">Specialist property finance across the UK</p>
-                <h2 className="mt-4 font-serif text-3xl leading-[1.08] text-navy sm:text-4xl">
+                <h2 className="font-serif text-3xl leading-[1.08] text-navy sm:text-4xl">
                   Property finance, arranged by people who&apos;ve sat on the
                   lender&apos;s side
                 </h2>
@@ -162,10 +161,7 @@ export function DesignPreviewClient() {
               }
             >
               <div className={viewportMode === "mobile" ? "" : "lg:col-span-6"}>
-                <p className="eyebrow-light">
-                  Specialist property finance across the UK
-                </p>
-                <h2 className="mt-4 font-serif text-3xl leading-[1.08] text-cream sm:text-4xl">
+                <h2 className="font-serif text-3xl leading-[1.08] text-cream sm:text-4xl">
                   Property finance, arranged by people who&apos;ve sat on the
                   lender&apos;s side
                 </h2>
@@ -213,8 +209,7 @@ export function DesignPreviewClient() {
         <div className="border-t border-line bg-white p-6 sm:p-10">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="eyebrow">Featured transaction example</p>
-              <h3 className="mt-1 font-serif text-2xl text-navy">
+              <h3 className="font-serif text-2xl text-navy">
                 Real transactions and people as the signature
               </h3>
             </div>

@@ -64,7 +64,7 @@ export const TEAM: TeamMember[] = [
     role: "International Business Development Manager",
     initials: "S",
     experienceSummary:
-      "International business development · Based in Dubai",
+      "International business development, based in Dubai",
     location: "Dubai",
     bio: [
       "Based in Dubai, Shamiso supports our growing international client base, helping overseas investors navigate the UK property finance process with confidence.",

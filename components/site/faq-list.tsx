@@ -28,7 +28,7 @@ export function FaqList({
       <Container>
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
           <div className="lg:col-span-4">
-            <SectionHeading eyebrow="Good to know" title={title} intro={intro} />
+            <SectionHeading title={title} intro={intro} />
           </div>
           <div className="lg:col-span-8">
             <div className="border-t border-line">
@@ -41,10 +41,10 @@ export function FaqList({
                     itemType="https://schema.org/Question"
                     className="group border-b border-line py-5"
                   >
-                    <summary className="flex cursor-pointer list-none items-start justify-between gap-6 font-serif text-lg leading-snug text-navy marker:hidden sm:text-xl">
+                    <summary className="flex cursor-pointer list-none items-start justify-between gap-6 font-serif text-[length:var(--text-body)] font-medium leading-snug text-ppf-green marker:hidden">
                       <span itemProp="name">{faq.question}</span>
                       <Plus
-                        className="mt-1 h-4 w-4 shrink-0 text-gold-ink transition-transform duration-300 group-open:rotate-45"
+                        className="mt-1 h-4 w-4 shrink-0 text-ppf-ink transition-transform duration-180 ease-out-expo group-open:rotate-45"
                         aria-hidden="true"
                       />
                     </summary>
@@ -55,7 +55,7 @@ export function FaqList({
                     >
                       <p
                         itemProp="text"
-                        className="mt-4 max-w-2xl pr-8 text-sm leading-relaxed text-ink/70"
+                        className="mt-4 body-copy pr-8"
                       >
                         {faq.answer}
                       </p>

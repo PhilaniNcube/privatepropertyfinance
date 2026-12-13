@@ -22,7 +22,7 @@ export type CaseStudy = {
 export const CASE_STUDIES: CaseStudy[] = [
   {
     slug: "hotel-purchase-commercial-mortgage-680k",
-    headline: "£680,000 commercial mortgage for a hotel purchase",
+    headline: "Commercial mortgage for a loss-making UK hotel turnaround",
     amount: "£680,000",
     location: "UK hotel",
     loanType: "Commercial mortgage",
@@ -43,9 +43,9 @@ export const CASE_STUDIES: CaseStudy[] = [
   },
   {
     slug: "buy-to-let-hong-kong-2-1m",
-    headline: "£2.1 million buy-to-let mortgage for a Hong Kong-based investor",
+    headline: "High-value UK buy-to-let mortgage for a Hong Kong investor",
     amount: "£2,100,000",
-    location: "UK investment · Hong Kong-based investor",
+    location: "UK investment, Hong Kong-based investor",
     loanType: "Foreign national buy-to-let mortgage",
     ltv: "75% LTV",
     term: "High-value investment mortgage",
@@ -64,9 +64,9 @@ export const CASE_STUDIES: CaseStudy[] = [
   },
   {
     slug: "buy-to-let-nigeria-450k",
-    headline: "£450,000 buy-to-let mortgage for a Nigerian-based investor",
+    headline: "Remote UK buy-to-let mortgage for a Nigerian-based investor",
     amount: "£450,000",
-    location: "UK investment · Nigeria-based investor",
+    location: "UK investment, Nigeria-based investor",
     loanType: "Foreign national buy-to-let mortgage",
     ltv: "70% LTV",
     term: "Long-term investment mortgage",
@@ -85,7 +85,7 @@ export const CASE_STUDIES: CaseStudy[] = [
   },
   {
     slug: "land-bridging-liverpool-330k",
-    headline: "£330,000 land bridging loan in Liverpool",
+    headline: "Short-term land bridge in Liverpool with development exit",
     amount: "£330,000",
     location: "Liverpool",
     loanType: "Land bridging loan",
@@ -106,7 +106,7 @@ export const CASE_STUDIES: CaseStudy[] = [
   },
   {
     slug: "bridging-refinance-london-500k",
-    headline: "£500,000 bridging refinance following receivership in London",
+    headline: "Three-week London bridging refinance out of receivership",
     amount: "£500,000",
     location: "London",
     loanType: "Re-bridging loan",
@@ -127,7 +127,7 @@ export const CASE_STUDIES: CaseStudy[] = [
   },
   {
     slug: "development-manchester-1-3m",
-    headline: "£1.3 million property development finance in Manchester",
+    headline: "Ground-up development funding for a second-time Manchester builder",
     amount: "£1,300,000",
     location: "Manchester",
     loanType: "Ground-up development finance",

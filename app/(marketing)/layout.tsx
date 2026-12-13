@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Source_Serif_4, Source_Sans_3 } from "next/font/google";
 import Script from "next/script";
-import "./globals.css";
+import "../globals.css";
 import Header from "@/components/site/header";
 import Footer from "@/components/site/footer";
 import WhatsAppButton from "@/components/site/whatsapp-button";
@@ -119,12 +119,12 @@ export default function RootLayout({
         </Script>
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:bg-navy focus:px-5 focus:py-3 focus:font-sans focus:text-sm focus:text-cream"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:bg-ppf-green focus:px-5 focus:py-3 focus:font-sans focus:text-[length:var(--text-sm)] focus:text-cream"
         >
           Skip to content
         </a>
         <Header />
-        <main id="main-content" className="min-h-screen pt-20">
+        <main id="main-content" className="min-h-screen">
           {children}
         </main>
         <Footer />

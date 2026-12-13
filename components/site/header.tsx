@@ -30,43 +30,56 @@ export default function Header() {
     setMobileOpen(false);
   }, [pathname]);
 
+  const isHome = pathname === "/";
+  const transparentHero = isHome && !scrolled;
+
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 bg-cream/95 backdrop-blur-sm transition-shadow ${
-        scrolled ? "border-b border-line shadow-[0_1px_18px_rgba(0,51,46,0.07)]" : "border-b border-transparent"
+      className={`fixed inset-x-0 top-0 z-50 transition-[background-color,border-color,box-shadow] duration-200 ease-out-expo ${
+        transparentHero
+          ? "border-b border-transparent bg-transparent"
+          : scrolled
+            ? "border-b border-line bg-cream/95 shadow-[0_1px_18px_rgba(0,51,46,0.07)] backdrop-blur-md"
+            : "border-b border-line/60 bg-cream/95 backdrop-blur-md"
       }`}
     >
       <div className="container-ppf flex h-20 items-center justify-between gap-6">
-        <Logo className="shrink-0" />
+        <Logo variant={transparentHero ? "light" : "dark"} className="shrink-0" />
 
-        <nav aria-label="Main navigation" className="hidden items-center gap-5 xl:flex">
+        <nav aria-label="Main navigation" className="hidden items-center gap-6 xl:flex">
           {NAV_LINKS.map((link) =>
             link.children ? (
               <div key={link.href} className="group relative">
                 <Link
                   href={link.href}
-                  className="flex items-center gap-1 whitespace-nowrap py-2 font-sans text-[0.7rem] font-semibold uppercase tracking-[0.08em] text-navy transition-colors hover:text-gold-ink"
+                  className={`flex items-center gap-1 whitespace-nowrap py-2 font-sans text-[length:var(--text-sm)] font-medium transition-colors duration-180 ${
+                    transparentHero
+                      ? "text-cream hover:text-ppf-soft"
+                      : pathname === link.href
+                        ? "text-ppf-ink"
+                        : "text-ppf-green hover:text-ppf-mid"
+                  }`}
                 >
                   {link.label}
                   <ChevronDown
-                    className="h-3.5 w-3.5 transition-transform group-hover:rotate-180"
+                    className="h-3.5 w-3.5 transition-transform duration-180 ease-out-expo group-hover:rotate-180"
                     aria-hidden="true"
                   />
                 </Link>
-                <div className="invisible absolute left-1/2 top-full z-50 w-72 -translate-x-1/2 pt-3 opacity-0 transition-all duration-200 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+                <div className="invisible absolute left-1/2 top-full z-50 w-72 -translate-x-1/2 translate-y-1 pt-3 opacity-0 transition-[opacity,transform,visibility] duration-200 ease-out-expo group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
                   <div className="border border-line bg-white p-2 shadow-[0_20px_50px_rgba(0,51,46,0.14)]">
                     {link.children.map((child) => (
                       <Link
                         key={child.href}
                         href={child.href}
-                        className="block px-4 py-3 font-sans text-sm text-ink/80 transition-colors hover:bg-cream hover:text-navy"
+                        className="block px-4 py-3 font-sans text-[length:var(--text-sm)] text-ink/85 transition-colors hover:bg-cream hover:text-ppf-green"
                       >
                         {child.label}
                       </Link>
                     ))}
                     <Link
                       href="/services"
-                      className="mt-1 flex items-center justify-between border-t border-line px-4 py-3 font-sans text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-gold-ink hover:bg-cream"
+                      className="mt-1 flex items-center justify-between border-t border-line px-4 py-3 font-sans text-[length:var(--text-sm)] font-semibold text-ppf-ink transition-colors hover:bg-cream"
                     >
                       All services
                       <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -78,8 +91,14 @@ export default function Header() {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`whitespace-nowrap py-2 font-sans text-[0.7rem] font-semibold uppercase tracking-[0.08em] transition-colors hover:text-gold-ink ${
-                  pathname === link.href ? "text-gold-ink" : "text-navy"
+                className={`whitespace-nowrap py-2 font-sans text-[length:var(--text-sm)] font-medium transition-colors duration-180 ${
+                  transparentHero
+                    ? pathname === link.href
+                      ? "text-ppf-soft"
+                      : "text-cream hover:text-ppf-soft"
+                    : pathname === link.href
+                      ? "text-ppf-ink"
+                      : "text-ppf-green hover:text-ppf-mid"
                 }`}
               >
                 {link.label}
@@ -88,19 +107,28 @@ export default function Header() {
           )}
         </nav>
 
-        <div className="hidden items-center gap-4 xl:flex">
+        <div className="hidden items-center gap-5 xl:flex">
           <a
             href={`tel:${SITE.phoneHref}`}
-            className="group flex items-center gap-2 whitespace-nowrap font-sans text-[0.8rem] font-semibold text-navy"
+            className={`group flex items-center gap-2 whitespace-nowrap font-sans text-[length:var(--text-sm)] font-medium tabular-nums transition-colors duration-180 ${
+              transparentHero
+                ? "text-cream hover:text-ppf-soft"
+                : "text-ppf-green hover:text-ppf-mid"
+            }`}
           >
-            <Phone className="h-4 w-4 text-gold-ink" aria-hidden="true" />
+            <Phone
+              className={`h-4 w-4 ${transparentHero ? "text-ppf-soft" : "text-ppf-ink"}`}
+              aria-hidden="true"
+            />
             {SITE.phone}
           </a>
           <Link
             href="/contact-us#enquiry-form"
-            className="btn-primary min-h-11 whitespace-nowrap px-4 py-2.5 text-[0.82rem]"
+            className={`${
+              transparentHero ? "btn-light" : "btn-primary"
+            } min-h-11 whitespace-nowrap px-4 py-2.5 text-[length:var(--text-sm)]`}
           >
-            Discuss your finance requirements
+            Start an enquiry
           </Link>
         </div>
 
@@ -108,7 +136,11 @@ export default function Header() {
           <a
             href={`tel:${SITE.phoneHref}`}
             aria-label={`Call ${SITE.phone}`}
-            className="grid h-11 w-11 place-items-center border border-line text-navy"
+            className={`grid h-11 w-11 place-items-center border transition-colors duration-180 ${
+              transparentHero
+                ? "border-cream/35 bg-[#002420]/45 text-cream backdrop-blur-sm"
+                : "border-line text-ppf-green"
+            }`}
           >
             <Phone className="h-4 w-4" aria-hidden="true" />
           </a>
@@ -117,7 +149,11 @@ export default function Header() {
               <button
                 type="button"
                 aria-label="Open menu"
-                className="grid h-11 w-11 place-items-center border border-navy bg-navy text-cream"
+                className={`grid h-11 w-11 place-items-center border transition-colors duration-180 ${
+                  transparentHero
+                    ? "border-cream/35 bg-[#002420]/55 text-cream backdrop-blur-sm"
+                    : "border-ppf-green bg-ppf-green text-cream"
+                }`}
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -136,7 +172,7 @@ export default function Header() {
                     <li key={link.href} className="border-b border-line/70 py-1">
                       <Link
                         href={link.href}
-                        className="block py-2 font-serif text-2xl text-navy"
+                        className="block py-2 font-serif text-[length:var(--text-body)] font-medium text-ppf-green"
                       >
                         {link.label}
                       </Link>
@@ -146,7 +182,7 @@ export default function Header() {
                             <li key={child.href}>
                               <Link
                                 href={child.href}
-                                className="block py-1.5 font-sans text-sm text-ink/70"
+                                className="block py-1.5 font-sans text-[length:var(--text-sm)] text-ink/75"
                               >
                                 {child.label}
                               </Link>
@@ -158,13 +194,13 @@ export default function Header() {
                   ))}
                 </ul>
                 <div className="mt-8 space-y-4">
-                  <a href={`tel:${SITE.phoneHref}`} className="btn-primary w-full">
+                  <a href={`tel:${SITE.phoneHref}`} className="btn-primary w-full tabular-nums">
                     Call {SITE.phone}
                   </a>
                   <Link href="/contact-us#enquiry-form" className="btn-outline w-full">
                     Discuss your finance requirements
                   </Link>
-                  <p className="text-center font-sans text-xs leading-relaxed text-ink/70">
+                  <p className="text-center font-sans text-[length:var(--text-sm)] leading-relaxed text-ink/70">
                     {SITE.hours}
                     <br />
                     {SITE.email}

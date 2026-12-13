@@ -9,7 +9,6 @@ type HomeHeroFilmProps = {
   /** 720p cut used below the lg breakpoint to keep mobile data use down. */
   mobileSrc: string;
   posterSrc: string;
-  caption?: string;
 };
 
 const DESKTOP_QUERY = "(min-width: 1024px)";
@@ -19,7 +18,6 @@ export function HomeHeroFilm({
   desktopSrc,
   mobileSrc,
   posterSrc,
-  caption = "Canary Wharf",
 }: HomeHeroFilmProps) {
   const desktopRef = useRef<HTMLVideoElement | null>(null);
   const mobileRef = useRef<HTMLVideoElement | null>(null);
@@ -137,8 +135,6 @@ export function HomeHeroFilm({
   };
 
   return (
-    <>
-      {/* Decorative film layer — kept out of the accessibility tree. */}
       <div
         ref={containerRef}
         aria-hidden="true"
@@ -184,15 +180,5 @@ export function HomeHeroFilm({
           </>
         ) : null}
       </div>
-
-      {/* Film credit. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
-        <div className="container-ppf flex justify-end pt-4 sm:pt-5">
-          <span className="rounded-[2px] border border-cream/20 bg-[#002420]/55 px-2.5 py-1.5 font-sans text-[0.66rem] font-medium tracking-[0.04em] text-cream/90 backdrop-blur-md">
-
-          </span>
-        </div>
-      </div>
-    </>
   );
 }

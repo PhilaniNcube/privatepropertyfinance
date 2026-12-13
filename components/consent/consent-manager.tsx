@@ -99,7 +99,7 @@ export function ConsentManager() {
 
       {visible ? (
         <div
-          className="fixed inset-x-0 bottom-0 z-[60] border-t border-cream/20 bg-navy text-cream shadow-[0_-10px_40px_rgba(0,51,46,0.28)]"
+          className="fixed inset-x-0 bottom-0 z-[60] border-t border-cream/20 bg-ppf-green text-cream shadow-[0_-10px_40px_rgba(0,51,46,0.28)]"
           role="dialog"
           aria-modal="false"
           aria-label="Cookie preferences"
@@ -107,12 +107,12 @@ export function ConsentManager() {
           <div className="container-ppf py-5">
             <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex max-w-2xl gap-3">
-                <Cookie className="mt-0.5 h-5 w-5 shrink-0 text-gold-soft" aria-hidden="true" />
+                <Cookie className="mt-0.5 h-5 w-5 shrink-0 text-ppf-soft" aria-hidden="true" />
                 <div>
-                  <p className="font-sans text-sm font-semibold text-cream">
+                  <p className="font-sans text-[length:var(--text-sm)] font-semibold text-cream">
                     Cookies and analytics
                   </p>
-                  <p className="mt-1 text-xs leading-relaxed text-cream/80">
+                  <p className="mt-1 text-[length:var(--text-sm)] leading-relaxed text-cream/85">
                     We use essential cookies to make the site work. With your
                     permission, we also use Google Analytics to understand how
                     the site is used. You can accept, reject or manage this now, and
@@ -123,20 +123,20 @@ export function ConsentManager() {
                   </p>
                   {panelOpen ? (
                     <div className="mt-4 space-y-3 border-t border-cream/15 pt-4">
-                      <label className="flex items-start gap-3 text-xs text-cream/80">
-                        <input type="checkbox" checked disabled className="mt-0.5 h-4 w-4 accent-[#A7D7CE]" />
+                      <label className="flex items-start gap-3 text-[length:var(--text-sm)] text-cream/85">
+                        <input type="checkbox" checked disabled className="mt-1 h-4 w-4 accent-[#A7D7CE]" />
                         <span>
                           <span className="font-semibold text-cream">Essential</span>
                           <br />
                           Required for the site and enquiry form to work.
                         </span>
                       </label>
-                      <label className="flex items-start gap-3 text-xs text-cream/80">
+                      <label className="flex items-start gap-3 text-[length:var(--text-sm)] text-cream/85">
                         <input
                           type="checkbox"
                           checked={analytics}
                           onChange={(event) => setAnalytics(event.target.checked)}
-                          className="mt-0.5 h-4 w-4 accent-[#A7D7CE]"
+                          className="mt-1 h-4 w-4 accent-[#A7D7CE]"
                         />
                         <span>
                           <span className="font-semibold text-cream">Analytics</span>
@@ -151,18 +151,18 @@ export function ConsentManager() {
 
               <div className="flex shrink-0 flex-wrap items-center gap-2.5">
                 {panelOpen ? (
-                  <button type="button" onClick={() => save(analytics)} className="btn-light min-h-10 px-4 py-2 text-xs">
+                  <button type="button" onClick={() => save(analytics)} className="btn-light min-h-10 px-4 py-2 text-[length:var(--text-sm)]">
                     Save choices
                   </button>
                 ) : (
                   <>
-                    <button type="button" onClick={() => save(false)} className="btn min-h-10 border-cream/45 bg-transparent px-4 py-2 text-xs text-cream hover:bg-cream hover:text-navy">
+                    <button type="button" onClick={() => save(false)} className="btn min-h-10 border-cream/45 bg-transparent px-4 py-2 text-[length:var(--text-sm)] text-cream hover:bg-cream hover:text-ppf-green">
                       Reject
                     </button>
-                    <button type="button" onClick={() => setPanelOpen(true)} className="btn min-h-10 border-cream/45 bg-transparent px-4 py-2 text-xs text-cream hover:bg-cream hover:text-navy">
+                    <button type="button" onClick={() => setPanelOpen(true)} className="btn min-h-10 border-cream/45 bg-transparent px-4 py-2 text-[length:var(--text-sm)] text-cream hover:bg-cream hover:text-ppf-green">
                       Manage
                     </button>
-                    <button type="button" onClick={() => save(true)} className="btn-light min-h-10 px-4 py-2 text-xs">
+                    <button type="button" onClick={() => save(true)} className="btn-light min-h-10 px-4 py-2 text-[length:var(--text-sm)]">
                       Accept
                     </button>
                   </>
@@ -175,7 +175,7 @@ export function ConsentManager() {
                       setIsSettingsOpen(false);
                       setPanelOpen(false);
                     }}
-                    className="grid h-10 w-10 place-items-center border border-cream/25 text-cream/70 hover:text-cream"
+                    className="grid h-10 w-10 place-items-center border border-cream/25 text-cream/75 transition-colors duration-180 hover:text-cream"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>

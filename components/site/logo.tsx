@@ -77,23 +77,14 @@ export function Logo({ variant = "dark", className = "" }: LogoProps) {
     >
       <LogoMark
         variant={variant}
-        className="h-10 w-10 transition-transform duration-150 group-hover:scale-[1.02]"
+        className="h-10 w-10 transition-transform duration-180 ease-out-expo group-hover:scale-[1.02]"
       />
-      <span className="leading-none">
-        <span
-          className={`block font-serif text-[0.95rem] tracking-[0.01em] sm:text-[1.15rem] ${
-            isLight ? "text-cream" : "text-navy"
-          }`}
-        >
-          Private Property Finance
-        </span>
-        <span
-          className={`mt-1.5 block font-sans text-[0.45rem] font-semibold uppercase tracking-[0.26em] sm:text-[0.52rem] sm:tracking-[0.3em] ${
-            isLight ? "text-cream/65" : "text-ink/70"
-          }`}
-        >
-          Property finance brokers
-        </span>
+      <span
+        className={`font-serif text-[1.15rem] font-medium leading-none tracking-[-0.015em] sm:text-[1.35rem] ${
+          isLight ? "text-cream" : "text-ppf-green"
+        }`}
+      >
+        Private Property Finance
       </span>
     </Link>
   );

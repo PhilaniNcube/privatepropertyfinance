@@ -12,7 +12,7 @@ export default function WhatsAppButton() {
       target="_blank"
       rel="noreferrer"
       aria-label={`Chat with us on WhatsApp at ${SITE.mobile}`}
-      className="fixed bottom-5 right-5 z-40 inline-flex min-h-12 items-center gap-2.5 rounded-full bg-[#00332E] pl-3.5 pr-4 text-sm font-semibold text-white shadow-[0_10px_30px_rgba(0,51,46,0.28)] transition-colors duration-150 hover:bg-[#00665C] active:translate-y-px sm:bottom-6 sm:right-6"
+      className="fixed bottom-5 right-5 z-40 inline-flex min-h-12 items-center gap-2.5 rounded-full bg-[#00332E] pl-3.5 pr-4 text-[length:var(--text-sm)] font-semibold text-white shadow-[0_10px_30px_rgba(0,51,46,0.28)] transition-[background-color,transform] duration-180 ease-out-expo hover:bg-[#00665C] active:translate-y-px sm:bottom-6 sm:right-6"
     >
       <svg
         viewBox="0 0 24 24"

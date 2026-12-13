@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { PageHero } from "@/components/site/page-hero";
-import { Container, Eyebrow, Section, SectionHeading } from "@/components/site/section";
+import { Container, Section, SectionHeading } from "@/components/site/section";
 import { CaseStudyCard } from "@/components/site/case-study-card";
 import { CtaBand } from "@/components/site/cta-band";
 import { JsonLd } from "@/components/seo/json-ld";
 import { breadcrumbSchema, caseStudiesListSchema } from "@/lib/schema";
 import { pageMetadata } from "@/lib/seo";
-import { CASE_STUDIES } from "@/lib/content/case-studies";
+import { getProjects } from "@/lib/payload/queries";
+
+export const revalidate = 60;
 
 export const metadata: Metadata = pageMetadata({
   title: "Completed Transactions | Private Property Finance",
@@ -36,11 +38,11 @@ const commonThreads = [
   },
 ];
 
-export default function CaseStudiesPage() {
+export default async function CaseStudiesPage() {
+  const studies = await getProjects();
   return (
     <>
       <PageHero
-        eyebrow="Completed transactions"
         title="Completed transactions"
         intro="A selection of recent deals we've arranged. Every case is different, so if your situation is similar, let's talk."
         crumbs={[{ name: "Completed Transactions" }]}
@@ -49,15 +51,10 @@ export default function CaseStudiesPage() {
           alt: "Aerial view of London and the River Thames",
         }}
         actions={
-          <>
-            <Link href="/contact-us#enquiry-form" className="btn-primary">
-              Discuss your finance requirements
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <Link href="/services" className="btn-outline">
-              Our services
-            </Link>
-          </>
+          <Link href="/contact-us#enquiry-form" className="btn-primary">
+            Discuss your finance requirements
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         }
       />
 
@@ -65,18 +62,17 @@ export default function CaseStudiesPage() {
         <Container>
           <div className="flex flex-wrap items-end justify-between gap-6">
             <SectionHeading
-              eyebrow="Recent deals"
               title="Bridging, development, hotels and overseas buy-to-let"
               intro="Loan amounts, LTVs and the short version of what made each case interesting."
             />
-            <p className="max-w-xs text-xs leading-relaxed text-ink/70">
+            <p className="max-w-xs text-[length:var(--text-sm)] leading-relaxed text-ink/70">
               Details have been anonymised. Figures are as completed and are not
               a promise of terms on any other case.
             </p>
           </div>
 
           <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {CASE_STUDIES.map((study) => (
+            {studies.map((study) => (
               <CaseStudyCard key={study.slug} study={study} />
             ))}
           </div>
@@ -87,8 +83,7 @@ export default function CaseStudiesPage() {
         <Container>
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-5">
-              <Eyebrow>What they have in common</Eyebrow>
-              <h2 className="mt-4 font-serif text-[clamp(1.9rem,3.2vw,2.9rem)] leading-[1.1] text-navy">
+              <h2 className="font-serif text-[length:var(--text-heading)] leading-[1.1] tracking-[-0.02em] text-ppf-green">
                 The deal was never just the property
               </h2>
               <p className="mt-5 body-copy">
@@ -100,10 +95,12 @@ export default function CaseStudiesPage() {
             <div className="space-y-6 lg:col-span-7">
               {commonThreads.map((thread) => (
                 <div key={thread.title} className="flex gap-4 border-t border-line pt-5">
-                  <Check className="mt-1 h-4 w-4 shrink-0 text-gold-ink" aria-hidden="true" />
+                  <Check className="mt-1.5 h-4 w-4 shrink-0 text-ppf-ink" aria-hidden="true" />
                   <div>
-                    <h3 className="font-serif text-xl text-navy">{thread.title}</h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-ink/70">
+                    <h3 className="font-serif text-[length:var(--text-body)] font-semibold text-ppf-green">
+                      {thread.title}
+                    </h3>
+                    <p className="mt-1.5 body-copy">
                       {thread.body}
                     </p>
                   </div>
@@ -118,7 +115,7 @@ export default function CaseStudiesPage() {
         title="Does your deal look like one of these?"
         body="Tell us the property, the amount and the date you need to work to. We'll tell you what's realistic."
       />
-      <JsonLd data={caseStudiesListSchema(CASE_STUDIES)} />
+      <JsonLd data={caseStudiesListSchema(studies)} />
       <JsonLd
         data={breadcrumbSchema([
           { name: "Home", path: "/" },

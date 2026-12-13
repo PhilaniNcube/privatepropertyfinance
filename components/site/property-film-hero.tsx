@@ -160,7 +160,7 @@ export function PropertyFilmHeroMedia({
 
       {/* Caption & keyboard-accessible Pause/Play control */}
       <div className="absolute inset-x-3 bottom-3 z-10 flex items-center justify-between gap-3">
-        <span className="rounded-[2px] bg-[#00332E]/88 px-2.5 py-1 font-sans text-[0.66rem] font-medium tracking-[0.04em] text-cream/95 backdrop-blur-sm">
+        <span className="rounded-[2px] bg-[#00332E]/88 px-2.5 py-1 font-sans text-[length:var(--text-sm)] font-medium text-cream/95 backdrop-blur-sm">
           {mode === "film" && canRunMotion
             ? `${PROPERTY_SEQUENCE[shotIndex].label}`
             : "Illustrative UK commercial & investment architecture"}
@@ -176,7 +176,7 @@ export function PropertyFilmHeroMedia({
                 : "Play background property film"
             }
             aria-pressed={!isPlaying}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-[3px] border border-cream/40 bg-[#00332E]/90 px-3 py-1.5 font-sans text-xs font-semibold text-cream shadow-sm transition-colors hover:bg-[#00665C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-[3px] border border-cream/40 bg-[#00332E]/90 px-3 py-1.5 font-sans text-[length:var(--text-sm)] font-semibold text-cream shadow-sm transition-colors hover:bg-[#00665C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             {isPlaying ? (
               <>

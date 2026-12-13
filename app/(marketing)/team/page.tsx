@@ -4,7 +4,6 @@ import { ArrowRight, Mail, Phone } from "lucide-react";
 import { PageHero } from "@/components/site/page-hero";
 import {
   Container,
-  Eyebrow,
   Section,
   SectionHeading,
 } from "@/components/site/section";
@@ -19,7 +18,7 @@ import { TEAM } from "@/lib/content/team";
 export const metadata: Metadata = pageMetadata({
   title: "Meet the Team | Private Property Finance",
   description:
-    "Meet the Private Property Finance team — specialists in commercial mortgages, development finance, bridging and buy-to-let, with international support from Dubai. Based in Manchester with London meetings by appointment.",
+    "Meet the Private Property Finance team, specialists in commercial mortgages, development finance, bridging and buy-to-let, with international support from Dubai. Based in Manchester with London meetings by appointment.",
   path: "/team",
 });
 
@@ -29,26 +28,14 @@ export default function TeamPage() {
   return (
     <>
       <PageHero
-        eyebrow="Meet the team"
         title="The people behind your property finance"
-        intro="A small, specialist team covering commercial mortgages, development finance, bridging loans and buy-to-let — with international support for investors buying property in the UK."
+        intro="A small, specialist team covering commercial mortgages, development finance, bridging loans and buy-to-let, with international support for investors buying property in the UK."
         crumbs={[{ name: "Meet the Team" }]}
-        facts={[
-          { label: "Coverage", value: "UK-wide · Manchester office, London by appointment" },
-          { label: "International", value: "Dubai-based support for overseas investors" },
-          { label: "Contact", value: "Direct access from first call to completion" },
-        ]}
         actions={
-          <>
-            <Link href="/contact-us#enquiry-form" className="btn-primary">
-              Discuss your finance requirements
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <a href={`tel:${SITE.phoneHref}`} className="btn-outline">
-              <Phone className="h-4 w-4" aria-hidden="true" />
-              {SITE.phone}
-            </a>
-          </>
+          <Link href="/contact-us#enquiry-form" className="btn-primary">
+            Discuss your finance requirements
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         }
       />
 
@@ -57,7 +44,6 @@ export default function TeamPage() {
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-7">
               <SectionHeading
-                eyebrow="Our team"
                 title="Specialists across lending, case management and international clients"
               />
             </div>
@@ -89,8 +75,10 @@ export default function TeamPage() {
 
           <div className="mt-6 grid gap-8 border border-line bg-white p-6 sm:p-9 lg:grid-cols-12 lg:items-center lg:gap-12">
             <div className="lg:col-span-7">
-              <Eyebrow>Working with us</Eyebrow>
-              <p className="mt-3 text-sm leading-relaxed text-ink/80">
+              <h2 className="font-serif text-[length:var(--text-heading)] leading-[1.12] text-ppf-green">
+                Working with us
+              </h2>
+              <p className="mt-3 body-copy">
                 We work with property investors, developers and business owners
                 across the UK, as well as overseas clients acquiring UK
                 investment property. If you are an experienced property finance
@@ -99,24 +87,24 @@ export default function TeamPage() {
               </p>
             </div>
             <div className="lg:col-span-5 lg:border-l lg:border-line lg:pl-8">
-              <p className="font-sans text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-ink/70">
+              <p className="font-sans text-[length:var(--text-sm)] font-semibold text-ppf-ink">
                 Speak to the team
               </p>
               <a
                 href={`tel:${SITE.phoneHref}`}
-                className="mt-2 flex w-fit items-center gap-2 font-serif text-2xl text-navy hover:text-gold-ink"
+                className="mt-2 flex w-fit items-center gap-2 font-serif text-[length:var(--text-body)] font-medium tabular-nums text-ppf-green hover:text-ppf-ink"
               >
-                <Phone className="h-5 w-5 text-gold-ink" aria-hidden="true" />
+                <Phone className="h-4 w-4 text-ppf-ink" aria-hidden="true" />
                 {SITE.phone}
               </a>
               <a
                 href={`mailto:${SITE.email}`}
-                className="mt-2 flex w-fit items-center gap-2 text-sm font-medium text-navy hover:text-gold-ink"
+                className="mt-2 flex w-fit items-center gap-2 text-[length:var(--text-sm)] font-medium text-ppf-green hover:text-ppf-ink"
               >
-                <Mail className="h-4 w-4 text-gold-ink" aria-hidden="true" />
+                <Mail className="h-4 w-4 text-ppf-ink" aria-hidden="true" />
                 {SITE.email}
               </a>
-              <p className="mt-2 text-sm text-ink/70">
+              <p className="mt-2 text-[length:var(--text-sm)] text-ink/75">
                 {SITE.hours}. Based in Manchester, with London meetings by
                 appointment.
               </p>

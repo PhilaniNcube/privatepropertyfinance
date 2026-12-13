@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHero } from "@/components/site/page-hero";
-import { Container, Eyebrow, Section, SectionHeading } from "@/components/site/section";
+import { Container, Section, SectionHeading } from "@/components/site/section";
 import { ServiceCard } from "@/components/site/service-card";
 import { CtaBand } from "@/components/site/cta-band";
 import { EnquiryForm } from "@/components/forms/enquiry-form";
@@ -22,24 +22,18 @@ export default function ServicesPage() {
   return (
     <>
       <PageHero
-        eyebrow="Services"
         title="Property finance services"
         intro="We arrange four types of property finance, from £100,000 to £20 million. Not sure which one fits your situation? Call us and we'll talk it through."
         crumbs={[{ name: "Services" }]}
         image={{
-          src: "/images/commercial-offices.jpg",
-          alt: "Glass commercial buildings seen from below",
+          src: "/images/hero-architecture.jpg",
+          alt: "Contemporary UK architectural facade",
         }}
         actions={
-          <>
-            <Link href="#enquiry" className="btn-primary">
-              Discuss your finance requirements
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <Link href="/case-studies" className="btn-outline">
-              Completed transactions
-            </Link>
-          </>
+          <Link href="#enquiry" className="btn-primary">
+            Discuss your finance requirements
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         }
       />
 
@@ -48,7 +42,6 @@ export default function ServicesPage() {
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-5">
               <SectionHeading
-                eyebrow="The four lines"
                 title="Specialist finance, arranged around the deal"
               />
             </div>
@@ -65,8 +58,8 @@ export default function ServicesPage() {
           </div>
 
           <div className="mt-12 grid gap-x-6 gap-y-0 sm:grid-cols-2 lg:grid-cols-4">
-            {SERVICES.map((service, index) => (
-              <ServiceCard key={service.slug} service={service} index={index} />
+            {SERVICES.map((service) => (
+              <ServiceCard key={service.slug} service={service} />
             ))}
           </div>
         </Container>
@@ -76,8 +69,7 @@ export default function ServicesPage() {
         <Container>
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-5">
-              <Eyebrow>How we work</Eyebrow>
-              <h2 className="mt-4 font-serif text-[clamp(1.9rem,3.2vw,2.9rem)] leading-[1.1] text-navy">
+              <h2 className="font-serif text-[length:var(--text-heading)] leading-[1.1] tracking-[-0.02em] text-ppf-green">
                 One broker, from the first call to completion
               </h2>
               <p className="mt-5 body-copy">
@@ -89,25 +81,29 @@ export default function ServicesPage() {
             <div className="grid gap-8 sm:grid-cols-3 lg:col-span-7">
               {[
                 {
-                  n: "01",
+                  n: "1",
                   title: "Tell us the deal",
                   body: "Property, amount, timescale and exit. A short call is usually enough.",
                 },
                 {
-                  n: "02",
+                  n: "2",
                   title: "See the options",
                   body: "We approach the lenders that fit and present terms in plain English.",
                 },
                 {
-                  n: "03",
+                  n: "3",
                   title: "We manage completion",
                   body: "Valuers, solicitors and lender queries are handled for you.",
                 },
               ].map((step) => (
                 <div key={step.n} className="border-t border-line pt-5">
-                  <span className="font-serif text-2xl text-gold-ink">{step.n}</span>
-                  <h3 className="mt-3 font-serif text-xl text-navy">{step.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-ink/70">{step.body}</p>
+                  <span className="font-serif text-[length:var(--text-heading)] leading-none tabular-nums text-ppf-ink">
+                    {step.n}
+                  </span>
+                  <h3 className="mt-3 font-serif text-[length:var(--text-body)] font-semibold text-ppf-green">
+                    {step.title}
+                  </h3>
+                  <p className="mt-2 body-copy">{step.body}</p>
                 </div>
               ))}
             </div>
@@ -120,7 +116,6 @@ export default function ServicesPage() {
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-14">
             <div className="lg:col-span-5">
               <SectionHeading
-                eyebrow="Not sure which one?"
                 title="Tell us what you're working on"
                 intro="Choose the closest option and add a few details. We'll come back with the right questions, and an honest view of what's possible."
               />

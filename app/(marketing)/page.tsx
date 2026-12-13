@@ -5,15 +5,12 @@ import {
   ArrowUpRight,
   BadgeCheck,
   Building2,
-  Check,
   Landmark,
-  Phone,
 } from "lucide-react";
 import {
   Container,
   Section,
   SectionHeading,
-  Eyebrow,
   TextLink,
   Stat,
 } from "@/components/site/section";
@@ -25,8 +22,9 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { faqSchema } from "@/lib/schema";
 import { pageMetadata } from "@/lib/seo";
 import { SERVICES } from "@/lib/content/services";
-import { CASE_STUDIES, getCaseStudy } from "@/lib/content/case-studies";
-import { SITE } from "@/lib/content/site";
+import { getHomeProjects } from "@/lib/payload/queries";
+
+export const revalidate = 60;
 
 export const metadata: Metadata = pageMetadata({
   title: "Private Property Finance | UK Property Finance Broker",
@@ -38,7 +36,7 @@ export const metadata: Metadata = pageMetadata({
 const reasons = [
   {
     title: "Lender-side credit experience, broker independence",
-    body: "With more than 20 years in property finance—including senior relationship management roles at high street banks and specialist property lenders—we know how credit committees assess risk, and we write the credit paper so your proposal is judged on its strengths.",
+    body: "With more than 20 years in property finance, including senior relationship management roles at high street banks and specialist property lenders, we know how credit committees assess risk, and we write the credit paper so your proposal is judged on its strengths.",
   },
   {
     title: "High street, challenger, specialist and private lenders",
@@ -88,151 +86,80 @@ const homeFaqs = [
   },
 ];
 
-export default function Home() {
-  // The featured deal is chosen editorially rather than by list order.
-  const featuredStudy =
-    getCaseStudy("buy-to-let-hong-kong-2-1m") ?? CASE_STUDIES[0];
-  const otherStudies = CASE_STUDIES.filter(
-    (study) => study.slug !== featuredStudy.slug,
-  );
-  // Home is a teaser: three secondary cards fill one row on large screens.
-  const secondaryStudies = otherStudies.slice(0, 3);
+export default async function Home() {
+  const { featured: featuredStudy, secondary: secondaryStudies } =
+    await getHomeProjects();
 
   return (
     <>
-      <section className="relative isolate flex min-h-[clamp(36rem,calc(100svh-5rem),56rem)] flex-col justify-end overflow-clip bg-ppf-deep">
+      <section className="relative isolate flex min-h-[100svh] flex-col justify-end overflow-clip bg-ppf-deep sm:min-h-[min(100dvh,58rem)]">
         <HomeHeroFilm
           desktopSrc="/images/London-Trainline-hero-1080p.mp4"
           mobileSrc="/images/London-Trainline-hero-720p.mp4"
           posterSrc="/images/London-Trainline-hero-poster.jpg"
         />
 
-        {/* Legibility scrims over the footage. */}
+        {/* Top vignette for transparent header legibility + lower horizon clearing. */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(0,36,32,0.97)_0%,rgba(0,36,32,0.9)_22%,rgba(0,36,32,0.78)_45%,rgba(0,36,32,0.55)_68%,rgba(0,36,32,0.35)_88%,rgba(0,36,32,0.28)_100%)] lg:hidden"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,36,32,0.58)_0%,rgba(0,36,32,0.12)_22%,rgba(0,36,32,0)_38%)]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(to_top,rgba(0,36,32,0.94)_0%,rgba(0,36,32,0.68)_18%,rgba(0,36,32,0.26)_42%,rgba(0,36,32,0.04)_68%,rgba(0,36,32,0.1)_100%)] lg:block"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(to_right,rgba(0,36,32,0.94)_0%,rgba(0,36,32,0.7)_26%,rgba(0,36,32,0.34)_50%,rgba(0,36,32,0.08)_72%,rgba(0,36,32,0)_86%)] lg:block"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(0,36,32,0.92)_0%,rgba(0,36,32,0.62)_30%,rgba(0,36,32,0.16)_58%,rgba(0,36,32,0)_80%)]"
         />
 
-        <Container className="relative z-10 pb-10 pt-20 sm:pb-12 sm:pt-24 lg:pb-14 lg:pt-28">
-          <div className="max-w-[56rem]">
-            <Eyebrow
-              light
-              className="text-cream [text-shadow:0_1px_12px_rgba(0,36,32,0.7)]"
-            >
-              Specialist property finance across the UK
-            </Eyebrow>
-            <h1 className="mt-5 max-w-[54rem] font-serif text-[clamp(2.15rem,5.2vw,4.4rem)] leading-[1.02] tracking-[-0.03em] text-cream [text-shadow:0_1px_3px_rgba(0,36,32,0.6),0_10px_44px_rgba(0,36,32,0.55)]">
-              Property finance, arranged by people who&rsquo;ve sat on the
-              lender&rsquo;s side
+        <Container className="relative z-10 pb-12 pt-32 sm:pb-16 lg:pb-20">
+          <div className="max-w-[60rem]">
+            <h1 className="font-serif text-[clamp(2.9rem,6.2vw,5.5rem)] leading-[0.98] tracking-[-0.03em] text-cream [text-shadow:0_2px_28px_rgba(0,36,32,0.45)]">
+              Property finance from the lender&rsquo;s side of the table
             </h1>
-            <p className="mt-5 max-w-2xl text-base leading-relaxed text-cream/90 [text-shadow:0_1px_12px_rgba(0,36,32,0.6)] sm:text-lg">
-              Commercial mortgages, bridging loans, development finance and
-              buy-to-let for overseas investors, from £100,000 to £20 million.
-              One experienced broker, a wide panel of lenders, and a straight
-              answer from the first call.
+            <p className="mt-6 max-w-xl text-[length:var(--text-body)] leading-[1.6] text-cream/90 [text-shadow:0_1px_16px_rgba(0,36,32,0.45)]">
+              Commercial, bridging, development and overseas buy-to-let finance
+              from £100,000 to £20 million across the UK.
             </p>
-            <p className="mt-4 max-w-xl border-l-2 border-gold-soft/70 pl-4 text-sm leading-relaxed text-cream/80 [text-shadow:0_1px_12px_rgba(0,36,32,0.6)]">
-              Based in Manchester, with London meetings by appointment. We work
-              with investors, developers and businesses across the UK, and
-              overseas clients investing in UK property.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
+            <div className="mt-8">
               <Link href="/contact-us#enquiry-form" className="btn-light">
                 Discuss your finance requirements
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link href="/case-studies" className="link-arrow-light py-2">
-                See completed transactions
-                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
-            <div className="mt-6 flex items-center gap-2.5 text-sm text-cream/80">
-              <Phone className="h-4 w-4 text-gold-soft" aria-hidden="true" />
-              <span>
-                Or call{" "}
-                <a
-                  href={`tel:${SITE.phoneHref}`}
-                  className="font-semibold text-cream underline decoration-gold-soft/50 underline-offset-4 hover:text-gold-soft"
-                >
-                  {SITE.phone}
-                </a>
-              </span>
             </div>
           </div>
         </Container>
       </section>
-
-      {/* Credential strip bridging the film hero and the editorial introduction. */}
-      <div className="border-b border-line bg-cream-dark/50">
-        <Container>
-          <ul className="grid gap-x-8 gap-y-3 py-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-center">
-            {[
-              "£100,000 – £20 million facilities",
-              "High street, specialist and private lenders",
-              "UK-wide coverage · Overseas investors welcome",
-            ].map((item) => (
-              <li
-                key={item}
-                className="flex items-center gap-2.5 font-sans text-xs font-semibold tracking-[0.04em] text-navy"
-              >
-                <Check
-                  className="h-4 w-4 shrink-0 text-gold-ink"
-                  aria-hidden="true"
-                />
-                {item}
-              </li>
-            ))}
-            <li className="flex items-baseline gap-2.5 lg:justify-self-end">
-              <span className="font-serif text-2xl leading-none text-navy">
-                20+ years
-              </span>
-              <span className="font-sans text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-ink/60">
-                Lender-side experience
-              </span>
-            </li>
-          </ul>
-        </Container>
-      </div>
 
       {/* Editorial Introduction */}
       <Section tone="cream">
         <Container>
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-7">
-              <Eyebrow>Independent, specialist, accountable</Eyebrow>
-              <h2 className="mt-4 font-serif text-[clamp(1.85rem,3.1vw,2.75rem)] leading-[1.12] tracking-[-0.015em] text-navy">
+              <h2 className="font-serif text-[length:var(--text-heading)] leading-[1.1] tracking-[-0.02em] text-ppf-green">
                 A credit paper written properly opens doors that a standard
                 application form will not.
               </h2>
-              <p className="mt-5 body-copy max-w-2xl">
+              <p className="mt-5 body-copy">
                 Private Property Finance is a founder-led property finance
                 brokerage arranging commercial mortgages, non-regulated bridging
                 loans, development finance and buy-to-let mortgages for
                 foreign nationals and expats across the UK.
               </p>
+              <p className="mt-4 body-copy">
+                Based in Manchester, with London meetings by appointment. We work
+                with investors, developers and businesses across the UK, and
+                overseas clients investing in UK property.
+              </p>
             </div>
             <div className="flex flex-col justify-between border-t border-line pt-6 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
               <div>
-                <p className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-gold-ink">
-                  International &amp; complex structures
-                </p>
-                <p className="mt-3 font-serif text-xl leading-snug text-navy">
-                  &ldquo;Buying through a UK company while living overseas? We
-                  can help you explore the available finance.&rdquo;
-                </p>
-                <p className="mt-3 text-sm leading-relaxed text-ink/75">
-                  Whether you are a UK developer acquiring a site with planning,
-                  a trading business buying its own premises, or an overseas
-                  investor purchasing via a UK SPV, we match the case to
-                  lenders who understand the structure.
+                <h3 className="font-serif text-[length:var(--text-body)] font-semibold leading-snug text-ppf-green">
+                  International and complex structures
+                </h3>
+                <p className="mt-3 body-copy">
+                  Buying through a UK company while living overseas? Whether you
+                  are a UK developer acquiring a site with planning, a trading
+                  business buying its own premises, or an overseas investor
+                  purchasing via a UK SPV, we match the case to lenders who
+                  understand the structure.
                 </p>
               </div>
               <div className="mt-6">
@@ -243,18 +170,17 @@ export default function Home() {
 
           <div className="mt-12 grid gap-8 border-t border-line pt-8 sm:grid-cols-3">
             <Stat value="£100k–£20m" label="Typical facility range" />
-            <Stat value="Four" label="Core UK property finance services" />
+            <Stat value="20+ years" label="Lender-side property finance experience" />
             <Stat value="Direct" label="Founder-led contact from call to completion" />
           </div>
         </Container>
       </Section>
 
-      {/* Editorial Service List (replaces repeated 4-card grid) */}
+      {/* Editorial Service List */}
       <Section tone="white" id="services">
         <Container>
           <div className="flex flex-wrap items-end justify-between gap-6">
             <SectionHeading
-              eyebrow="What we arrange"
               title="Four specialist property finance lines"
               intro="Each facility type is judged on different fundamentals. Select a service to see how lenders assess it, or talk to us if your deal spans more than one."
             />
@@ -264,31 +190,26 @@ export default function Home() {
           </div>
 
           <div className="mt-10 divide-y divide-line border-y border-line">
-            {SERVICES.map((service, index) => (
+            {SERVICES.map((service) => (
               <article
                 key={service.slug}
-                className="group grid items-start gap-6 py-8 transition-colors hover:bg-cream/50 sm:px-4 lg:grid-cols-12 lg:items-center lg:gap-10"
+                className="group grid items-start gap-6 py-8 transition-colors duration-180 ease-out-expo hover:bg-cream/50 sm:px-4 lg:grid-cols-12 lg:items-center lg:gap-10"
               >
-                <div className="flex items-baseline gap-4 lg:col-span-4">
-                  <span className="font-serif text-xl text-gold-ink">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <div>
-                    <h3 className="font-serif text-2xl text-navy sm:text-[1.65rem]">
-                      <Link
-                        href={`/${service.slug}`}
-                        className="hover:text-gold-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00665C]"
-                      >
-                        {service.card.title}
-                      </Link>
-                    </h3>
-                    <p className="mt-1 font-sans text-xs font-medium text-ink/65">
-                      {service.facts[0]?.value} · {service.facts[2]?.value}
-                    </p>
-                  </div>
+                <div className="lg:col-span-4">
+                  <h3 className="font-serif text-[length:var(--text-body)] font-semibold leading-snug text-ppf-green">
+                    <Link
+                      href={`/${service.slug}`}
+                      className="hover:text-ppf-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00665C]"
+                    >
+                      {service.card.title}
+                    </Link>
+                  </h3>
+                  <p className="mt-1.5 font-sans text-[length:var(--text-sm)] tabular-nums text-ink/70">
+                    {service.facts[0]?.value}, {service.facts[2]?.value}
+                  </p>
                 </div>
 
-                <p className="text-sm leading-relaxed text-ink/80 lg:col-span-5">
+                <p className="body-copy lg:col-span-5">
                   {service.card.body}
                 </p>
 
@@ -307,12 +228,11 @@ export default function Home() {
         </Container>
       </Section>
 
-      {/* Featured Transactions — Larger Editorial Presentation */}
+      {/* Featured Transactions */}
       <Section tone="cream">
         <Container>
           <div className="flex flex-wrap items-end justify-between gap-6">
             <SectionHeading
-              eyebrow="Completed transactions"
               title="Recent deals we have arranged"
               intro="Real examples showing the property, loan amount, leverage, challenge and how PPF helped. Photographs are illustrative to protect client confidentiality."
             />
@@ -335,44 +255,36 @@ export default function Home() {
         </Container>
       </Section>
 
-      {/* Restrained Deep Green Section — Why Clients Use Us */}
+      {/* Deep Green Statement Band — Why Clients Use Us (Horizontal Pacing Break) */}
       <Section tone="navy">
         <Container>
-          <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
-            <div className="lg:col-span-4">
-              <Eyebrow light>Why clients use us</Eyebrow>
-              <h2 className="mt-4 font-serif text-[clamp(1.85rem,3.1vw,2.75rem)] leading-[1.1] text-cream">
+          <div className="flex flex-wrap items-end justify-between gap-6 border-b border-cream/15 pb-10">
+            <div className="max-w-3xl">
+              <h2 className="font-serif text-[length:var(--text-heading)] leading-[1.1] tracking-[-0.02em] text-cream">
                 Experience on both sides of the credit table
               </h2>
-              <p className="mt-5 max-w-sm text-sm leading-relaxed text-cream/80">
+              <p className="mt-4 body-copy-light">
                 We arrange finance for investors, developers and business owners
                 across the UK, and we know what makes a credit committee say
                 yes.
               </p>
-              <TextLink href="/team" light className="mt-7">
-                Meet the team
-              </TextLink>
             </div>
-            <div className="grid gap-8 sm:grid-cols-1 lg:col-span-8">
-              {reasons.map((reason, index) => (
-                <div
-                  key={reason.title}
-                  className="grid gap-4 border-t border-cream/20 pt-6 sm:grid-cols-[auto_1fr] sm:gap-8"
-                >
-                  <span className="font-serif text-2xl text-gold-soft">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <div>
-                    <h3 className="font-serif text-2xl text-cream">
-                      {reason.title}
-                    </h3>
-                    <p className="mt-2 max-w-2xl text-sm leading-relaxed text-cream/80">
-                      {reason.body}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <TextLink href="/team" light className="mb-1">
+              Meet the team
+            </TextLink>
+          </div>
+
+          <div className="mt-10 grid gap-10 lg:grid-cols-3 lg:gap-12">
+            {reasons.map((reason) => (
+              <div key={reason.title} className="space-y-3">
+                <h3 className="font-serif text-[length:var(--text-body)] font-semibold leading-snug text-cream">
+                  {reason.title}
+                </h3>
+                <p className="body-copy-light">
+                  {reason.body}
+                </p>
+              </div>
+            ))}
           </div>
         </Container>
       </Section>
@@ -383,11 +295,10 @@ export default function Home() {
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-4">
               <SectionHeading
-                eyebrow="How it works"
                 title="Three steps, one point of contact"
                 intro="The process is straightforward. You stay with one experienced broker who owns the file from first call to completion."
               />
-              <div className="mt-8 flex flex-col gap-3">
+              <div className="mt-8">
                 <Link
                   href="/contact-us#enquiry-form"
                   className="btn-primary w-fit"
@@ -403,37 +314,37 @@ export default function Home() {
                   key={step.title}
                   className="grid gap-4 border-t border-line pt-6 sm:grid-cols-[auto_1fr] sm:gap-8"
                 >
-                  <span className="font-serif text-3xl leading-none text-gold-ink">
-                    0{index + 1}
+                  <span className="font-serif text-[length:var(--text-heading)] leading-none tabular-nums text-ppf-ink">
+                    {index + 1}
                   </span>
                   <div>
-                    <h3 className="font-serif text-2xl text-navy">
+                    <h3 className="font-serif text-[length:var(--text-body)] font-semibold text-ppf-green">
                       {step.title}
                     </h3>
-                    <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink/75">
+                    <p className="mt-2 body-copy">
                       {step.body}
                     </p>
                   </div>
                 </div>
               ))}
               <div className="flex flex-wrap gap-8 border-t border-line pt-6">
-                <div className="flex items-center gap-2 text-sm text-ink/80">
+                <div className="flex items-center gap-2 text-[length:var(--text-sm)] text-ink/80">
                   <Landmark
-                    className="h-4 w-4 text-gold-ink"
+                    className="h-4 w-4 text-ppf-ink"
                     aria-hidden="true"
                   />
                   High street, specialist and private lenders
                 </div>
-                <div className="flex items-center gap-2 text-sm text-ink/80">
+                <div className="flex items-center gap-2 text-[length:var(--text-sm)] text-ink/80">
                   <Building2
-                    className="h-4 w-4 text-gold-ink"
+                    className="h-4 w-4 text-ppf-ink"
                     aria-hidden="true"
                   />
                   Commercial, investment residential and land
                 </div>
-                <div className="flex items-center gap-2 text-sm text-ink/80">
+                <div className="flex items-center gap-2 text-[length:var(--text-sm)] text-ink/80">
                   <BadgeCheck
-                    className="h-4 w-4 text-gold-ink"
+                    className="h-4 w-4 text-ppf-ink"
                     aria-hidden="true"
                   />
                   Straight answers, early

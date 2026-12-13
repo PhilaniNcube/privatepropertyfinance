@@ -19,6 +19,11 @@
     --ppf-ink: #18181b;
     --ppf-line: #d8ddd9;
 
+    --text-heading: clamp(1.85rem, 3vw, 2.75rem);
+    --text-body: 1.0625rem;
+    --text-sm: 0.875rem;
+    --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+
     --background: 48 20% 96%;
     --foreground: 240 6% 10%;
     --card: 0 0% 100%;
@@ -103,47 +108,36 @@
     @apply mx-auto w-full max-w-[1380px] px-5 sm:px-8 lg:px-12;
   }
 
-  .eyebrow {
-    @apply font-sans text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-gold-ink;
-  }
-
-  .eyebrow-light {
-    @apply font-sans text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-gold-soft;
-  }
-
-  .rule-gold {
-    @apply block h-px w-10 bg-gold;
-  }
-
-  .lede {
-    @apply text-lg leading-relaxed text-ink/80 sm:text-xl;
-  }
-
   .body-copy {
-    @apply text-[1.03rem] leading-[1.75] text-ink/80;
+    @apply max-w-[65ch] text-[length:var(--text-body)] leading-[1.68] text-ink/80;
   }
 
   .body-copy-light {
-    @apply text-[1.03rem] leading-[1.75] text-cream/80;
+    @apply max-w-[65ch] text-[length:var(--text-body)] leading-[1.68] text-cream/85;
   }
 
   .link-arrow {
-    @apply inline-flex items-center gap-2 font-sans text-[0.92rem] font-semibold text-navy underline decoration-gold/60 decoration-1 underline-offset-[6px] transition-colors hover:text-gold-ink hover:decoration-gold active:translate-y-px;
+    @apply inline-flex items-center gap-2 font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green underline decoration-ppf-mid/60 decoration-1 underline-offset-[6px] hover:text-ppf-ink hover:decoration-ppf-mid active:translate-y-px;
+    transition-property: color, text-decoration-color, transform;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-out-expo);
   }
 
   .link-arrow-light {
-    @apply inline-flex items-center gap-2 font-sans text-[0.92rem] font-semibold text-cream underline decoration-gold-soft/60 decoration-1 underline-offset-[6px] transition-colors hover:text-gold-soft active:translate-y-px;
+    @apply inline-flex items-center gap-2 font-sans text-[length:var(--text-sm)] font-semibold text-cream underline decoration-ppf-soft/60 decoration-1 underline-offset-[6px] hover:text-ppf-soft active:translate-y-px;
+    transition-property: color, text-decoration-color, transform;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-out-expo);
   }
 
   .btn {
-    @apply inline-flex min-h-12 items-center justify-center gap-2.5 rounded-[3px] border px-6 py-3 font-sans text-[0.9rem] font-semibold tracking-[0.01em] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#00665C] active:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex min-h-12 items-center justify-center gap-2.5 rounded-[3px] border px-6 py-3 font-sans text-[length:var(--text-sm)] font-semibold tracking-[0.01em] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#00665C] active:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-55;
+    transition-property: background-color, border-color, color, transform;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-out-expo);
   }
 
   .btn-primary {
-    @apply btn border-[#00332E] bg-[#00332E] text-white hover:border-[#00665C] hover:bg-[#00665C] active:bg-[#002420];
-  }
-
-  .btn-gold {
     @apply btn border-[#00332E] bg-[#00332E] text-white hover:border-[#00665C] hover:bg-[#00665C] active:bg-[#002420];
   }
 
@@ -164,11 +158,11 @@
   }
 
   .input-ppf {
-    @apply h-12 w-full rounded-[3px] border border-line bg-white px-4 font-sans text-base text-ink placeholder:text-ink/55 focus:border-[#00665C] focus:outline-none focus:ring-2 focus:ring-[#00665C]/25 aria-[invalid=true]:border-red-700 aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-red-700/30;
+    @apply h-12 w-full rounded-[3px] border border-line bg-white px-4 font-sans text-[length:var(--text-body)] text-ink placeholder:text-ink/55 focus:border-[#00665C] focus:ring-2 focus:ring-[#00665C]/25 aria-[invalid=true]:border-red-700 aria-[invalid=true]:ring-1 aria-[invalid=true]:ring-red-700/30;
   }
 
   .legal-copy {
-    @apply text-[0.78rem] leading-relaxed text-cream/75;
+    @apply text-[length:var(--text-sm)] leading-relaxed text-cream/80;
   }
 
   .legal-copy a {

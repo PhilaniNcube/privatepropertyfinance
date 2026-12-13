@@ -73,14 +73,23 @@ const config: Config = {
         sans: ["var(--font-sans)", "Arial", "sans-serif"],
       },
       fontSize: {
-        "display": ["clamp(2.9rem, 6vw, 5.4rem)", { lineHeight: "1.02", letterSpacing: "-0.03em" }],
-        "display-sm": ["clamp(2.4rem, 4.4vw, 3.8rem)", { lineHeight: "1.06", letterSpacing: "-0.02em" }],
-        "heading": ["clamp(1.9rem, 3vw, 2.9rem)", { lineHeight: "1.12", letterSpacing: "-0.02em" }],
+        "display-hero": ["clamp(2.9rem, 6.2vw, 5.5rem)", { lineHeight: "0.98", letterSpacing: "-0.03em" }],
+        "display-page": ["clamp(2.35rem, 4.8vw, 4.15rem)", { lineHeight: "1.03", letterSpacing: "-0.03em" }],
+        "heading": ["clamp(1.85rem, 3vw, 2.75rem)", { lineHeight: "1.1", letterSpacing: "-0.02em" }],
+        "body": ["1.0625rem", { lineHeight: "1.68" }],
+        "ui-sm": ["0.875rem", { lineHeight: "1.5" }],
       },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+      },
+      transitionDuration: {
+        "180": "180ms",
+        "200": "200ms",
+      },
+      transitionTimingFunction: {
+        "out-expo": "cubic-bezier(0.22, 1, 0.36, 1)",
       },
       keyframes: {
         "accordion-down": {

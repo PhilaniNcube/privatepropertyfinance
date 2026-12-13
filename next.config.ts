@@ -1,9 +1,33 @@
+import { withPayload } from "@payloadcms/next/withPayload";
 import { withBotId } from "botid/next/config";
 import type { NextConfig } from "next";
+import type { RemotePattern } from "next/dist/shared/lib/image-config";
+
+const r2RemotePatterns: RemotePattern[] = [
+  {
+    protocol: "https",
+    hostname: "**.r2.dev",
+  },
+];
+
+if (process.env.R2_PUBLIC_URL) {
+  try {
+    const parsed = new URL(process.env.R2_PUBLIC_URL);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      r2RemotePatterns.push({
+        protocol: parsed.protocol.replace(":", "") as "https" | "http",
+        hostname: parsed.hostname,
+      });
+    }
+  } catch {
+    // Ignore invalid R2_PUBLIC_URL at config load time.
+  }
+}
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
+    globalNotFound: true,
     serverActions: {
       bodySizeLimit: "12mb",
     },
@@ -22,10 +46,7 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "hebbkx1anhila5yf.public.blob.vercel-storage.com",
       },
-      {
-        protocol: "https",
-        hostname: "cdn.sanity.io",
-      },
+      ...r2RemotePatterns,
     ],
   },
   async headers() {
@@ -111,4 +132,6 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withBotId(nextConfig);
+export default withPayload(withBotId(nextConfig), {
+  devBundleServerPackages: false,
+});

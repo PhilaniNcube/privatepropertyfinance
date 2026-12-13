@@ -29,7 +29,7 @@ pnpm lint    # eslint
 | Calculator caps, stress rate and ICR thresholds | `lib/calculator-config.ts` |
 | Page titles, descriptions and canonicals | per page `metadata`, via `lib/seo.ts` |
 
-No CMS is required to update the current content. Editing the files above and redeploying is enough. If PPF wants to edit case studies and team members without a developer, the same data shape can be moved into Sanity (the project already has a Studio at `/studio`).
+No CMS is required to update the current content. Editing the files above and redeploying is enough.
 
 ## Enquiry form
 
@@ -45,8 +45,6 @@ No CMS is required to update the current content. Editing the files above and re
 
 ```bash
 RESEND_API_KEY=...
-NEXT_PUBLIC_SANITY_PROJECT_ID=...   # only needed for /studio
-NEXT_PUBLIC_SANITY_DATASET=...      # only needed for /studio
 ```
 
 Optional:

@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { ArrowRight, Check, Phone } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import {
   Container,
-  Eyebrow,
   Section,
   SectionHeading,
   TextLink,
@@ -20,12 +19,12 @@ import {
   serviceSchema,
 } from "@/lib/schema";
 import { SITE } from "@/lib/content/site";
-import { getCaseStudy } from "@/lib/content/case-studies";
+import { getProjectBySlug } from "@/lib/payload/queries";
 import { SERVICES, type Service } from "@/lib/content/services";
 
-export function ServicePage({ service }: { service: Service }) {
+export async function ServicePage({ service }: { service: Service }) {
   const example = service.example
-    ? getCaseStudy(service.example.caseSlug)
+    ? await getProjectBySlug(service.example.caseSlug)
     : undefined;
   const related = SERVICES.filter((item) =>
     service.related.includes(item.slug)
@@ -35,7 +34,6 @@ export function ServicePage({ service }: { service: Service }) {
   return (
     <>
       <PageHero
-        eyebrow={service.eyebrow}
         title={service.h1}
         intro={service.intro}
         crumbs={[
@@ -43,20 +41,32 @@ export function ServicePage({ service }: { service: Service }) {
           { name: service.navLabel },
         ]}
         image={service.image}
-        facts={service.facts}
         actions={
-          <>
-            <Link href="#enquiry" className="btn-primary">
-              Discuss your finance requirements
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <a href={`tel:${SITE.phoneHref}`} className="btn-outline">
-              <Phone className="h-4 w-4" aria-hidden="true" />
-              Call {SITE.phone}
-            </a>
-          </>
+          <Link href="#enquiry" className="btn-primary">
+            Discuss your finance requirements
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         }
       />
+
+      {service.facts.length ? (
+        <section aria-label="Facility overview" className="border-b border-line bg-white py-8">
+          <Container>
+            <dl className="grid gap-6 sm:grid-cols-3">
+              {service.facts.map((fact) => (
+                <div key={fact.label}>
+                  <dt className="font-sans text-[length:var(--text-sm)] font-medium text-ink/70">
+                    {fact.label}
+                  </dt>
+                  <dd className="mt-1 font-serif text-[length:var(--text-body)] font-medium tabular-nums text-ppf-green">
+                    {fact.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Container>
+        </section>
+      ) : null}
 
       {service.sections.map((section, index) => (
         <Section
@@ -67,19 +77,18 @@ export function ServicePage({ service }: { service: Service }) {
           <Container>
             <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
               <div className="lg:col-span-4">
-                {section.eyebrow ? <Eyebrow>{section.eyebrow}</Eyebrow> : null}
-                <h2 className="mt-4 font-serif text-[clamp(1.8rem,3vw,2.7rem)] leading-[1.1] text-navy">
+                <h2 className="font-serif text-[length:var(--text-heading)] leading-[1.1] tracking-[-0.02em] text-ppf-green">
                   {section.title}
                 </h2>
                 {section.intro ? (
-                  <p className="mt-4 text-sm leading-relaxed text-ink/70">
+                  <p className="mt-4 body-copy">
                     {section.intro}
                   </p>
                 ) : null}
               </div>
               <div className="lg:col-span-8">
                 {section.body ? (
-                  <p className="body-copy max-w-2xl">{section.body}</p>
+                  <p className="body-copy">{section.body}</p>
                 ) : null}
 
                 {section.items ? (
@@ -91,14 +100,14 @@ export function ServicePage({ service }: { service: Service }) {
                                     className="border-t border-line py-5 first:border-t-0"
                                   >
                                     <div className="flex items-start gap-4">
-                                      <span className="font-serif text-xl leading-none text-gold-ink">
-                                        {String(itemIndex + 1).padStart(2, "0")}
+                                      <span className="font-serif text-[length:var(--text-body)] font-semibold leading-snug tabular-nums text-ppf-ink">
+                                        {itemIndex + 1}
                                       </span>
                                       <div>
-                                        <h3 className="font-serif text-xl leading-snug text-navy">
+                                        <h3 className="font-serif text-[length:var(--text-body)] font-semibold leading-snug text-ppf-green">
                                           {item.title}
                                         </h3>
-                                        <p className="mt-1.5 text-sm leading-relaxed text-ink/70">
+                                        <p className="mt-1.5 body-copy">
                                           {item.body}
                                         </p>
                                       </div>
@@ -115,14 +124,14 @@ export function ServicePage({ service }: { service: Service }) {
                                   >
                                     <div className="flex items-start gap-4">
                                       <Check
-                                        className="mt-1 h-3.5 w-3.5 shrink-0 text-gold-ink"
+                                        className="mt-1.5 h-3.5 w-3.5 shrink-0 text-ppf-ink"
                                         aria-hidden="true"
                                       />
                                         <div>
-                                          <h3 className="font-serif text-xl leading-snug text-navy">
+                                          <h3 className="font-serif text-[length:var(--text-body)] font-semibold leading-snug text-ppf-green">
                                             {item.title}
                                           </h3>
-                                          <p className="mt-1.5 text-sm leading-relaxed text-ink/70">
+                                          <p className="mt-1.5 body-copy">
                                             {item.body}
                                           </p>
                                         </div>
@@ -134,7 +143,7 @@ export function ServicePage({ service }: { service: Service }) {
                     ) : null}
 
                     {section.note ? (
-                      <p className="mt-6 border-l-2 border-gold pl-4 text-sm leading-relaxed text-ink/70">
+                      <p className="mt-6 border-l-2 border-ppf-mid pl-4 body-copy">
                         {section.note}
                       </p>
                     ) : null}
@@ -149,10 +158,7 @@ export function ServicePage({ service }: { service: Service }) {
           <Container>
             <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-16">
               <div className="lg:col-span-5">
-                <Eyebrow>
-                  {service.example?.eyebrow ?? "Completed transaction"}
-                </Eyebrow>
-                <h2 className="mt-4 font-serif text-[clamp(1.85rem,3vw,2.65rem)] leading-[1.1] text-navy">
+                <h2 className="font-serif text-[length:var(--text-heading)] leading-[1.1] tracking-[-0.02em] text-ppf-green">
                   {service.example?.heading ??
                     `A recent ${service.navLabel.toLowerCase()} case`}
                 </h2>
@@ -175,36 +181,35 @@ export function ServicePage({ service }: { service: Service }) {
         <Container>
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-14">
             <div className="lg:col-span-5">
-              <Eyebrow>Your next step</Eyebrow>
-              <h2 className="mt-4 font-serif text-[clamp(1.9rem,3.2vw,2.9rem)] leading-[1.1] text-navy">
+              <h2 className="font-serif text-[length:var(--text-heading)] leading-[1.1] tracking-[-0.02em] text-ppf-green">
                 {service.cta.title}
               </h2>
               <p className="mt-5 body-copy">{service.cta.body}</p>
 
               <div className="mt-8 space-y-5 border-t border-line pt-6">
                 <div>
-                  <p className="font-sans text-[0.64rem] font-semibold uppercase tracking-[0.16em] text-ink/70">
+                  <p className="font-sans text-[length:var(--text-sm)] font-semibold text-ppf-ink">
                     Call
                   </p>
                   <a
                     href={`tel:${SITE.phoneHref}`}
-                    className="mt-1 block font-serif text-2xl text-navy hover:text-gold-ink"
+                    className="mt-1 block font-serif text-[length:var(--text-body)] font-medium tabular-nums text-ppf-green hover:text-ppf-ink"
                   >
                     {SITE.phone}
                   </a>
                 </div>
                 <div>
-                  <p className="font-sans text-[0.64rem] font-semibold uppercase tracking-[0.16em] text-ink/70">
+                  <p className="font-sans text-[length:var(--text-sm)] font-semibold text-ppf-ink">
                     Email
                   </p>
                   <a
                     href={`mailto:${SITE.email}`}
-                    className="mt-1 block text-sm font-semibold text-navy underline decoration-gold/50 underline-offset-4"
+                    className="mt-1 block text-[length:var(--text-sm)] font-semibold text-ppf-green underline decoration-ppf-mid/50 underline-offset-4"
                   >
                     {SITE.email}
                   </a>
                 </div>
-                <p className="text-xs leading-relaxed text-ink/70">
+                <p className="text-[length:var(--text-sm)] leading-relaxed text-ink/75">
                   {SITE.hours}. We aim to reply the same working day. There is
                   no obligation and no charge for the first conversation.
                 </p>
@@ -225,7 +230,6 @@ export function ServicePage({ service }: { service: Service }) {
           <Container>
             <div className="flex flex-wrap items-end justify-between gap-6">
               <SectionHeading
-                eyebrow="Related"
                 title="Other property finance we arrange"
               />
               <TextLink href="/services" className="mb-1">
@@ -237,14 +241,16 @@ export function ServicePage({ service }: { service: Service }) {
                 <Link
                   key={item.slug}
                   href={`/${item.slug}`}
-                  className="group border border-line p-6 transition-colors hover:bg-cream"
+                  className="group border border-line p-6 transition-colors duration-180 ease-out-expo hover:bg-cream"
                 >
-                  <h3 className="font-serif text-2xl text-navy">{item.name}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-ink/70">
+                  <h3 className="font-serif text-[length:var(--text-body)] font-semibold text-ppf-green">
+                    {item.name}
+                  </h3>
+                  <p className="mt-2 body-copy">
                     {item.card.body}
                   </p>
-                  <span className="mt-5 inline-flex items-center gap-2 font-sans text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-gold-ink">
-                    Explore
+                  <span className="mt-5 inline-flex items-center gap-2 font-sans text-[length:var(--text-sm)] font-semibold text-ppf-ink">
+                    Explore {item.navLabel.toLowerCase()}
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
                 </Link>

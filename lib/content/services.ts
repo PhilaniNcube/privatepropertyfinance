@@ -56,7 +56,7 @@ export const SERVICES: Service[] = [
       alt: "Glass-fronted commercial office buildings",
     },
     facts: [
-      { label: "Typical loan size", value: "£100,000 – £20 million" },
+      { label: "Typical loan size", value: "£100,000 to £20 million" },
       { label: "Borrowers", value: "Trading businesses, SPVs, partnerships, trusts" },
       { label: "Security", value: "Offices, retail, industrial, mixed-use" },
     ],
@@ -99,7 +99,7 @@ export const SERVICES: Service[] = [
         items: [
           {
             title: "The property and lease profile",
-            body: "Asset type, condition, location, alternative-use value, and—if let—the tenant covenant and unexpired lease term (WAULT).",
+            body: "Asset type, condition, location, alternative-use value, and, if let, the tenant covenant and unexpired lease term (WAULT).",
           },
           {
             title: "For owner-occupiers: trading performance",
@@ -241,8 +241,8 @@ export const SERVICES: Service[] = [
       alt: "Period London townhouses with a red bus in the background",
     },
     facts: [
-      { label: "Typical loan size", value: "£100,000 – £20 million" },
-      { label: "Term", value: "Usually 1 – 24 months" },
+      { label: "Typical loan size", value: "£100,000 to £20 million" },
+      { label: "Term", value: "Usually 1 to 24 months" },
       { label: "Scope", value: "Non-regulated investment & business property across the UK" },
     ],
     sections: [
@@ -391,7 +391,7 @@ export const SERVICES: Service[] = [
       alt: "Aerial view of a residential construction site with cranes and steel frames",
     },
     facts: [
-      { label: "Typical loan size", value: "£100,000 – £20 million" },
+      { label: "Typical loan size", value: "£100,000 to £20 million" },
       { label: "Structures", value: "Senior, stretch senior, mezzanine, exit" },
       { label: "Projects", value: "Ground-up, conversion, heavy refurbishment" },
     ],
@@ -437,7 +437,7 @@ export const SERVICES: Service[] = [
           { title: "Build costs and programme", body: "Itemised cost plan, contingency allowance, JCT contract terms and realistic build timetable." },
           {
             title: "Developer and contractor track record",
-            body: "Delivered schemes of a comparable scale, or—for first-time developers—the experience of your main contractor and professional team.",
+            body: "Delivered schemes of a comparable scale, or, for first-time developers, the experience of your main contractor and professional team.",
           },
           {
             title: "GDV comparables and exit",
@@ -537,7 +537,7 @@ export const SERVICES: Service[] = [
       alt: "Aerial view of central London and the River Thames",
     },
     facts: [
-      { label: "Typical loan size", value: "£100,000 – £20 million" },
+      { label: "Typical loan size", value: "£100,000 to £20 million" },
       { label: "Borrowers", value: "Foreign nationals, expats, UK SPVs" },
       { label: "Process", value: "Managed remotely, end to end" },
     ],
@@ -632,7 +632,7 @@ export const SERVICES: Service[] = [
           },
           {
             title: "Ownership structure and tax",
-            body: "Personal name vs. UK limited company (SPV) affects both lender ICR tests and tax. Non-UK residents also face an SDLT surcharge—always take independent UK tax advice.",
+            body: "Personal name vs. UK limited company (SPV) affects both lender ICR tests and tax. Non-UK residents also face an SDLT surcharge, so always take independent UK tax advice.",
           },
           {
             title: "Fees and transparent terms",
@@ -644,7 +644,7 @@ export const SERVICES: Service[] = [
     example: {
       caseSlug: "buy-to-let-hong-kong-2-1m",
       eyebrow: "Completed overseas investor transaction",
-      heading: "£2.1 million for an investor with no UK footprint",
+      heading: "Funding a UK acquisition with no UK credit footprint",
       text: "A Hong Kong-based investor needed a £2.1 million buy-to-let mortgage at 75% LTV, with no UK residency and no UK credit history. We took the case to a specialist lender with an appetite for high-value foreign national lending and evidenced the client's overseas income, assets and overall wealth, so the application could be assessed beyond a UK credit profile.",
     },
     faqs: [

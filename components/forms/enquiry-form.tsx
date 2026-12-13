@@ -119,14 +119,14 @@ function MoneyInput({
       <div className={`mb-2 flex items-end ${labelClassName}`}>
         <label
           htmlFor={id}
-          className="block w-full font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy"
+          className="block w-full font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green"
         >
           {label}
-          {required ? <span className="text-gold-ink">&nbsp;*</span> : null}
+          {required ? <span className="text-ppf-ink">&nbsp;*</span> : null}
         </label>
       </div>
       <div className="relative">
-        <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-sans text-sm text-ink/70">
+        <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-sans text-[length:var(--text-body)] tabular-nums text-ink/70">
           £
         </span>
         <input
@@ -140,17 +140,17 @@ function MoneyInput({
           }
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : help ? `${id}-help` : undefined}
-          className="input-ppf pl-8"
+          className="input-ppf pl-8 tabular-nums"
           placeholder="0"
         />
       </div>
       {help ? (
-        <p id={`${id}-help`} className="mt-1.5 text-xs text-ink/70">
+        <p id={`${id}-help`} className="mt-1.5 text-[length:var(--text-sm)] text-ink/70">
           {help}
         </p>
       ) : null}
       {error ? (
-        <p id={`${id}-error`} className="mt-1.5 text-xs text-red-700">
+        <p id={`${id}-error`} className="mt-1.5 text-[length:var(--text-sm)] text-red-700">
           {error}
         </p>
       ) : null}
@@ -160,7 +160,7 @@ function MoneyInput({
 
 function FieldError({ error }: { error?: string }) {
   if (!error) return null;
-  return <p className="mt-1.5 text-xs text-red-700">{error}</p>;
+  return <p className="mt-1.5 text-[length:var(--text-sm)] text-red-700">{error}</p>;
 }
 
 export function EnquiryForm({
@@ -398,14 +398,16 @@ export function EnquiryForm({
   if (done) {
     return (
       <div className="border border-line bg-white p-8 sm:p-10">
-        <span className="grid h-12 w-12 place-items-center rounded-full bg-navy text-cream">
+        <span className="grid h-12 w-12 place-items-center rounded-full bg-ppf-green text-cream">
           <Check className="h-5 w-5" aria-hidden="true" />
         </span>
-        <h3 className="mt-6 font-serif text-3xl text-navy">Enquiry received</h3>
-        <p className="mt-3 max-w-md text-sm leading-relaxed text-ink/70">
+        <h3 className="mt-6 font-serif text-[length:var(--text-heading)] leading-[1.12] text-ppf-green">
+          Enquiry received
+        </h3>
+        <p className="mt-3 body-copy">
           Thank you. A broker will review your details and come back to you,
           usually the same working day. If it&apos;s urgent, call{" "}
-          <a href={`tel:${SITE.phoneHref}`} className="font-semibold text-navy underline decoration-gold/60 underline-offset-4">
+          <a href={`tel:${SITE.phoneHref}`} className="font-semibold tabular-nums text-ppf-green underline decoration-ppf-mid/60 underline-offset-4">
             {SITE.phone}
           </a>
           .
@@ -444,22 +446,22 @@ export function EnquiryForm({
             const active = step === item.number;
             const complete = step > item.number;
             return (
-              <li key={item.number} className="flex items-center gap-3">
+              <li key={item.number} className="flex items-center gap-2.5">
                 <span
-                  className={`grid h-6 w-6 place-items-center rounded-full font-sans text-[0.65rem] font-semibold ${
+                  className={`grid h-6 w-6 place-items-center rounded-full font-sans text-[length:var(--text-sm)] font-semibold tabular-nums ${
                     active
-                      ? "bg-gold text-navy"
+                      ? "bg-ppf-mid text-white"
                       : complete
-                        ? "bg-navy text-cream"
+                        ? "bg-ppf-green text-cream"
                         : "border border-line text-ink/70"
                   }`}
                   aria-current={active ? "step" : undefined}
                 >
-                  {complete ? <Check className="h-3 w-3" aria-hidden="true" /> : item.number}
+                  {complete ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : item.number}
                 </span>
                 <span
-                  className={`font-sans text-[0.64rem] font-semibold uppercase tracking-[0.14em] ${
-                    active ? "text-navy" : "text-ink/70"
+                  className={`font-sans text-[length:var(--text-sm)] font-semibold ${
+                    active ? "text-ppf-green" : "text-ink/70"
                   }`}
                 >
                   {item.label}
@@ -471,8 +473,8 @@ export function EnquiryForm({
             );
           })}
         </ol>
-        <p className="flex items-center gap-2 font-sans text-[0.64rem] uppercase tracking-[0.12em] text-ink/70">
-          <ShieldCheck className="h-3.5 w-3.5 text-gold-ink" aria-hidden="true" />
+        <p className="flex items-center gap-2 font-sans text-[length:var(--text-sm)] text-ink/70">
+          <ShieldCheck className="h-4 w-4 text-ppf-ink" aria-hidden="true" />
           No obligation
         </p>
       </div>
@@ -480,39 +482,51 @@ export function EnquiryForm({
       <div className="p-5 sm:p-8">
         {step === 1 ? (
           <div>
-            <h3 className="font-serif text-2xl text-navy sm:text-3xl">{heading}</h3>
-            <p className="mt-2 text-sm text-ink/70">
+            <h3 className="font-serif text-[length:var(--text-heading)] leading-[1.12] text-ppf-green">
+              {heading}
+            </h3>
+            <p className="mt-2 body-copy">
               Start with what you need. We&apos;ll only ask for the details that
               matter for your deal.
             </p>
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              {DEAL_OPTIONS.map((option) => {
-                const selected = dealType === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => chooseDeal(option.value)}
-                    aria-pressed={selected}
-                    className={`border p-4 text-left transition-colors ${
-                      selected
-                        ? "border-gold bg-cream"
-                        : "border-line hover:border-navy/40 hover:bg-cream/60"
-                    }`}
-                  >
-                    <span className="block font-serif text-lg text-navy">
-                      {option.label}
-                    </span>
-                    <span className="mt-1 block text-xs leading-relaxed text-ink/70">
-                      {option.description}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-6 text-xs leading-relaxed text-ink/70">
+            <fieldset className="mt-6">
+              <legend className="sr-only">Choose property finance type</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {DEAL_OPTIONS.map((option) => {
+                  const selected = dealType === option.value;
+                  return (
+                    <label
+                      key={option.value}
+                      className={`block cursor-pointer border p-4 text-left transition-colors duration-180 ease-out-expo ${
+                        selected
+                          ? "border-ppf-mid bg-cream"
+                          : "border-line hover:border-ppf-green/40 hover:bg-cream/60"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="dealType"
+                        value={option.value}
+                        checked={selected}
+                        onChange={() => chooseDeal(option.value)}
+                        className="peer sr-only"
+                      />
+                      <span className="block rounded-[2px] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ppf-mid">
+                        <span className="block font-serif text-[length:var(--text-body)] font-semibold text-ppf-green">
+                          {option.label}
+                        </span>
+                        <span className="mt-1 block text-[length:var(--text-sm)] leading-relaxed text-ink/75">
+                          {option.description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <p className="mt-6 text-[length:var(--text-sm)] leading-relaxed text-ink/75">
               Prefer to talk? Call{" "}
-              <a href={`tel:${SITE.phoneHref}`} className="font-semibold text-navy">
+              <a href={`tel:${SITE.phoneHref}`} className="font-semibold tabular-nums text-ppf-green">
                 {SITE.phone}
               </a>
               . We aim to reply the same working day.
@@ -524,9 +538,8 @@ export function EnquiryForm({
           <div>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="eyebrow">{DEAL_TYPE_LABELS[dealType]}</p>
-                <h3 className="mt-2 font-serif text-2xl text-navy sm:text-3xl">
-                  A few figures, then an indicative position
+                <h3 className="font-serif text-[length:var(--text-heading)] leading-[1.12] text-ppf-green">
+                  {DEAL_TYPE_LABELS[dealType]}: indicative figures
                 </h3>
               </div>
               <button
@@ -535,7 +548,7 @@ export function EnquiryForm({
                   goToStep(1);
                   setErrors({});
                 }}
-                className="font-sans text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-gold-ink underline decoration-gold/50 underline-offset-4"
+                className="font-sans text-[length:var(--text-sm)] font-semibold text-ppf-ink underline decoration-ppf-mid/50 underline-offset-4 transition-colors duration-180 hover:text-ppf-green"
               >
                 Change deal type
               </button>
@@ -547,8 +560,8 @@ export function EnquiryForm({
                   <>
                     <div className="grid gap-5 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="propertyType" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                          Property type<span className="text-gold-ink">&nbsp;*</span>
+                        <label htmlFor="propertyType" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                          Property type<span className="text-ppf-ink">&nbsp;*</span>
                         </label>
                         <select
                           id="propertyType"
@@ -567,8 +580,8 @@ export function EnquiryForm({
                         <FieldError error={errors.propertyType} />
                       </div>
                       <div>
-                        <label htmlFor="occupancy" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                          Use<span className="text-gold-ink">&nbsp;*</span>
+                        <label htmlFor="occupancy" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                          Use<span className="text-ppf-ink">&nbsp;*</span>
                         </label>
                         <select
                           id="occupancy"
@@ -647,7 +660,7 @@ export function EnquiryForm({
                         help="Leave blank if unencumbered"
                       />
                       <div>
-                        <label htmlFor="existingDebtHandling" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
+                        <label htmlFor="existingDebtHandling" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
                           Existing debt treatment
                         </label>
                         <select
@@ -669,7 +682,7 @@ export function EnquiryForm({
                     </div>
                     <div className="grid gap-5 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="termMonths" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
+                        <label htmlFor="termMonths" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
                           Term (months)
                         </label>
                         <input
@@ -680,13 +693,13 @@ export function EnquiryForm({
                           onChange={(event) =>
                             update("termMonths", event.target.value.replace(/[^0-9]/g, "").slice(0, 3))
                           }
-                          className="input-ppf"
+                          className="input-ppf tabular-nums"
                           placeholder="e.g. 9"
                         />
                       </div>
                       <div>
-                        <label htmlFor="exitRoute" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                          Exit route<span className="text-gold-ink">&nbsp;*</span>
+                        <label htmlFor="exitRoute" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                          Exit route<span className="text-ppf-ink">&nbsp;*</span>
                         </label>
                         <select
                           id="exitRoute"
@@ -756,8 +769,8 @@ export function EnquiryForm({
                     />
                     <div className="grid gap-5 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="planning" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                          Planning<span className="text-gold-ink">&nbsp;*</span>
+                        <label htmlFor="planning" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                          Planning<span className="text-ppf-ink">&nbsp;*</span>
                         </label>
                         <select
                           id="planning"
@@ -774,8 +787,8 @@ export function EnquiryForm({
                         <FieldError error={errors.planning} />
                       </div>
                       <div>
-                        <label htmlFor="experience" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                          Experience<span className="text-gold-ink">&nbsp;*</span>
+                        <label htmlFor="experience" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                          Experience<span className="text-ppf-ink">&nbsp;*</span>
                         </label>
                         <select
                           id="experience"
@@ -793,8 +806,8 @@ export function EnquiryForm({
                       </div>
                     </div>
                     <div>
-                      <label htmlFor="attachment" className="mb-2 flex items-center gap-2 font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                        <Paperclip className="h-3.5 w-3.5 text-gold-ink" aria-hidden="true" />
+                      <label htmlFor="attachment" className="mb-2 flex items-center gap-2 font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                        <Paperclip className="h-3.5 w-3.5 text-ppf-ink" aria-hidden="true" />
                         Appraisal or cost plan
                       </label>
                       <input
@@ -802,20 +815,20 @@ export function EnquiryForm({
                         type="file"
                         accept=".pdf,.xlsx,.xls"
                         onChange={(event) => onFile(event.target.files?.[0] ?? null)}
-                        className="block w-full border border-line bg-white px-4 py-3 text-sm text-ink/70 file:mr-4 file:border-0 file:bg-cream file:px-3 file:py-1.5 file:font-sans file:text-xs file:font-semibold file:uppercase file:tracking-wider file:text-navy"
+                        className="block w-full border border-line bg-white px-4 py-3 text-[length:var(--text-sm)] text-ink/75 file:mr-4 file:border-0 file:bg-cream file:px-3 file:py-1.5 file:font-sans file:text-[length:var(--text-sm)] file:font-semibold file:text-ppf-green"
                       />
-                      <p className="mt-1.5 text-xs text-ink/70">
+                      <p className="mt-1.5 text-[length:var(--text-sm)] text-ink/70">
                         PDF or Excel, up to 10 MB. Prefer email? Send it to{" "}
-                        <a href={`mailto:${SITE.email}`} className="text-navy underline decoration-gold/50 underline-offset-2">
+                        <a href={`mailto:${SITE.email}`} className="text-ppf-green underline decoration-ppf-mid/50 underline-offset-2">
                           {SITE.email}
                         </a>
                         .
                       </p>
                       {file ? (
-                        <p className="mt-1.5 text-xs text-navy">Attached: {file.name}</p>
+                        <p className="mt-1.5 text-[length:var(--text-sm)] text-ppf-green">Attached: {file.name}</p>
                       ) : null}
                       {fileError ? (
-                        <p className="mt-1.5 text-xs text-red-700">{fileError}</p>
+                        <p className="mt-1.5 text-[length:var(--text-sm)] text-red-700">{fileError}</p>
                       ) : null}
                     </div>
                   </>
@@ -852,8 +865,8 @@ export function EnquiryForm({
                     <div className="grid gap-5 sm:grid-cols-2">
                       <div>
                         <div className="mb-2 flex items-end sm:min-h-[2.4rem]">
-                          <label htmlFor="buyingAs" className="block w-full font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                            Buying as<span className="text-gold-ink">&nbsp;*</span>
+                          <label htmlFor="buyingAs" className="block w-full font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                            Buying as<span className="text-ppf-ink">&nbsp;*</span>
                           </label>
                         </div>
                         <select
@@ -871,8 +884,8 @@ export function EnquiryForm({
                       </div>
                       <div>
                         <div className="mb-2 flex items-end sm:min-h-[2.4rem]">
-                          <label htmlFor="country" className="block w-full font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                            Country of residence<span className="text-gold-ink">&nbsp;*</span>
+                          <label htmlFor="country" className="block w-full font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                            Country of residence<span className="text-ppf-ink">&nbsp;*</span>
                           </label>
                         </div>
                         <select
@@ -893,7 +906,7 @@ export function EnquiryForm({
                       </div>
                     </div>
                     <div>
-                      <label htmlFor="nationality" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
+                      <label htmlFor="nationality" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
                         Nationality
                       </label>
                       <input
@@ -910,7 +923,7 @@ export function EnquiryForm({
 
                 {dealType === "other" ? (
                   <div className="border border-line bg-cream p-5">
-                    <p className="text-sm leading-relaxed text-ink/70">
+                    <p className="body-copy">
                       No problem. Add a short description in the next step and
                       we&apos;ll come back to you with the right questions.
                     </p>
@@ -929,7 +942,7 @@ export function EnquiryForm({
                   <button
                     type="button"
                     onClick={() => goToStep(1)}
-                    className="inline-flex items-center gap-2 font-sans text-sm text-ink/70 hover:text-navy"
+                    className="inline-flex items-center gap-2 font-sans text-[length:var(--text-sm)] text-ink/75 hover:text-ppf-green"
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                     Back
@@ -937,20 +950,22 @@ export function EnquiryForm({
                 </div>
               </div>
 
-              <aside className="h-fit bg-navy p-5 text-cream sm:p-6" aria-live="polite">
-                <p className="eyebrow-light">Indicative position</p>
+              <aside className="h-fit bg-ppf-green p-5 text-cream sm:p-6" aria-live="polite">
+                <h4 className="font-serif text-[length:var(--text-body)] font-semibold text-cream">
+                  Indicative position
+                </h4>
                 {calculation.metrics.length ? (
                   <div className="mt-5 space-y-5">
                     {calculation.metrics.map((metric) => (
                       <div key={metric.label}>
-                        <p className="font-sans text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-cream/65">
+                        <p className="font-sans text-[length:var(--text-sm)] font-medium text-cream/75">
                           {metric.label}
                         </p>
-                        <p className="mt-1 font-serif text-2xl text-cream">
+                        <p className="mt-1 font-serif text-[length:var(--text-heading)] leading-tight tabular-nums text-cream">
                           {metric.value}
                         </p>
                         {metric.caption ? (
-                          <p className="mt-0.5 text-[0.68rem] text-cream/65">
+                          <p className="mt-0.5 text-[length:var(--text-sm)] text-cream/75">
                             {metric.caption}
                           </p>
                         ) : null}
@@ -958,22 +973,22 @@ export function EnquiryForm({
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-5 text-sm leading-relaxed text-cream/65">
+                  <p className="mt-5 text-[length:var(--text-sm)] leading-relaxed text-cream/75">
                     Add the property value and loan amount to see an indicative
                     position. Nothing is sent until you choose to send it.
                   </p>
                 )}
                 {calculation.warning ? (
-                  <p className="mt-5 border-t border-cream/15 pt-4 text-xs leading-relaxed text-gold-soft">
+                  <p className="mt-5 border-t border-cream/15 pt-4 text-[length:var(--text-sm)] leading-relaxed text-ppf-soft">
                     {calculation.warning}
                   </p>
                 ) : null}
                 {calculation.assumptionsNote ? (
-                  <p className="mt-4 border-t border-cream/15 pt-3 text-[0.68rem] leading-relaxed text-cream/75">
+                  <p className="mt-4 border-t border-cream/15 pt-3 text-[length:var(--text-sm)] leading-relaxed text-cream/80">
                     {calculation.assumptionsNote}
                   </p>
                 ) : null}
-                <p className="mt-4 border-t border-cream/15 pt-3 text-[0.68rem] leading-relaxed text-cream/75">
+                <p className="mt-4 border-t border-cream/15 pt-3 text-[length:var(--text-sm)] leading-relaxed text-cream/80">
                   {INDICATIVE_DISCLAIMER}
                 </p>
               </aside>
@@ -983,19 +998,18 @@ export function EnquiryForm({
 
         {step === 3 && dealType ? (
           <div>
-            <p className="eyebrow">Last step</p>
-            <h3 className="mt-2 font-serif text-2xl text-navy sm:text-3xl">
+            <h3 className="font-serif text-[length:var(--text-heading)] leading-[1.12] text-ppf-green">
               Where should we send the answer?
             </h3>
-            <p className="mt-2 text-sm text-ink/70">
+            <p className="mt-2 body-copy">
               One of our brokers will review this and come back to you, usually
               the same working day.
             </p>
 
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
               <div>
-                <label htmlFor="name" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                  Name<span className="text-gold-ink">&nbsp;*</span>
+                <label htmlFor="name" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                  Name<span className="text-ppf-ink">&nbsp;*</span>
                 </label>
                 <input
                   id="name"
@@ -1009,8 +1023,8 @@ export function EnquiryForm({
                 <FieldError error={errors.name} />
               </div>
               <div>
-                <label htmlFor="email" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                  Email<span className="text-gold-ink">&nbsp;*</span>
+                <label htmlFor="email" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                  Email<span className="text-ppf-ink">&nbsp;*</span>
                 </label>
                 <input
                   id="email"
@@ -1024,8 +1038,8 @@ export function EnquiryForm({
                 <FieldError error={errors.email} />
               </div>
               <div>
-                <label htmlFor="phone" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                  Phone<span className="text-gold-ink">&nbsp;*</span>
+                <label htmlFor="phone" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                  Phone<span className="text-ppf-ink">&nbsp;*</span>
                 </label>
                 <input
                   id="phone"
@@ -1033,14 +1047,14 @@ export function EnquiryForm({
                   autoComplete="tel"
                   value={contact.phone}
                   onChange={(event) => updateContact("phone", event.target.value)}
-                  className="input-ppf"
+                  className="input-ppf tabular-nums"
                   aria-invalid={Boolean(errors.phone)}
                 />
                 <FieldError error={errors.phone} />
               </div>
               <div>
-                <label htmlFor="timescale" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                  Timescale<span className="text-gold-ink">&nbsp;*</span>
+                <label htmlFor="timescale" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                  Timescale<span className="text-ppf-ink">&nbsp;*</span>
                 </label>
                 <select
                   id="timescale"
@@ -1061,8 +1075,8 @@ export function EnquiryForm({
             </div>
 
             <div className="mt-5">
-              <label htmlFor="details" className="mb-2 block font-sans text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-navy">
-                Brief details<span className="text-gold-ink">&nbsp;*</span>
+              <label htmlFor="details" className="mb-2 block font-sans text-[length:var(--text-sm)] font-semibold text-ppf-green">
+                Brief details<span className="text-ppf-ink">&nbsp;*</span>
               </label>
               <textarea
                 id="details"
@@ -1094,12 +1108,12 @@ export function EnquiryForm({
                   className="mt-1 h-4 w-4 shrink-0 accent-[#00332E]"
                   aria-invalid={Boolean(errors.consent)}
                 />
-                <label htmlFor="consent" className="text-xs leading-relaxed text-ink/80">
+                <label htmlFor="consent" className="text-[length:var(--text-sm)] leading-relaxed text-ink/80">
                   I agree to the{" "}
-                  <Link href="/privacy-policy" className="text-navy underline decoration-gold/50 underline-offset-2">
+                  <Link href="/privacy-policy" className="text-ppf-green underline decoration-ppf-mid/50 underline-offset-2">
                     Privacy Policy
                   </Link>
-                  . We will only use your details to respond to this enquiry.<span className="text-gold-ink">&nbsp;*</span>
+                  . We will only use your details to respond to this enquiry.<span className="text-ppf-ink">&nbsp;*</span>
                 </label>
               </div>
               <FieldError error={errors.consent} />
@@ -1112,7 +1126,7 @@ export function EnquiryForm({
                   onChange={(event) => setMarketingConsent(event.target.checked)}
                   className="mt-1 h-4 w-4 shrink-0 accent-[#00332E]"
                 />
-                <label htmlFor="marketingConsent" className="text-xs leading-relaxed text-ink/70">
+                <label htmlFor="marketingConsent" className="text-[length:var(--text-sm)] leading-relaxed text-ink/75">
                   Optional: send me occasional market and lending updates by email. You can unsubscribe at any time.
                 </label>
               </div>
@@ -1127,7 +1141,7 @@ export function EnquiryForm({
             </div>
 
             {serverError ? (
-              <p className="mt-5 border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
+              <p className="mt-5 border border-red-200 bg-red-50 p-3 text-[length:var(--text-sm)] text-red-800" role="alert">
                 {serverError}
               </p>
             ) : null}
@@ -1137,7 +1151,7 @@ export function EnquiryForm({
                 type="button"
                 onClick={submit}
                 disabled={submitting}
-                className="btn-gold min-w-40 disabled:cursor-not-allowed disabled:opacity-60"
+                className="btn-primary min-w-40 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting ? (
                   <>
@@ -1154,13 +1168,13 @@ export function EnquiryForm({
               <button
                 type="button"
                 onClick={() => goToStep(2)}
-                className="inline-flex items-center gap-2 font-sans text-sm text-ink/70 hover:text-navy"
+                className="inline-flex items-center gap-2 font-sans text-[length:var(--text-sm)] text-ink/75 hover:text-ppf-green"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back
               </button>
             </div>
-            <p className="mt-4 text-[0.68rem] leading-relaxed text-ink/70">
+            <p className="mt-4 text-[length:var(--text-sm)] leading-relaxed text-ink/70">
               We&apos;ll only use your details to respond to your enquiry. See our{" "}
               <Link href="/privacy-policy" className="underline underline-offset-2">
                 Privacy Policy

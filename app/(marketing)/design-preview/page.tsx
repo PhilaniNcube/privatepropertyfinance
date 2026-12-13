@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, AlertCircle } from "lucide-react";
 import { PageHero } from "@/components/site/page-hero";
-import { Container, Eyebrow, Section, SectionHeading } from "@/components/site/section";
+import { Container, Section, SectionHeading } from "@/components/site/section";
 import { pageMetadata } from "@/lib/seo";
 import { CALCULATOR_CONFIG } from "@/lib/calculator-config";
 import { DesignPreviewClient } from "./preview-client";
@@ -76,7 +76,6 @@ export default function DesignPreviewPage() {
   return (
     <>
       <PageHero
-        eyebrow="Developer Brief v4 · Sections 6, 7 & 8"
         title="Design approval gate & recovered green palette"
         intro="Prepared for Amy's review before final sign-off. This page presents the exact recovered PPF green palette with WCAG AA/AAA contrast checks, the shared style sheet (Source Serif 4 + Source Sans 3, restrained button states), two homepage directions (Static vs. Property Film), and the checklist of remaining owner decisions."
         crumbs={[{ name: "Design & Palette Preview" }]}
@@ -86,7 +85,6 @@ export default function DesignPreviewPage() {
       <Section tone="cream" id="directions">
         <Container>
           <SectionHeading
-            eyebrow="Section 7 & Section 8 Gate"
             title="Two homepage directions for Amy's review"
             intro="Toggle between Direction A (Static Editorial) and Direction B (Homepage Property Film Loop), and switch between Desktop and Mobile (390px) views."
           />
@@ -100,7 +98,6 @@ export default function DesignPreviewPage() {
       <Section tone="white" id="palette-sheet">
         <Container>
           <SectionHeading
-            eyebrow="Section 6 Deliverable"
             title="Recovered PPF green palette & WCAG AA contrast sheet"
             intro="Exact colour values recovered from the previous PPF stylesheet in git history (commit 93993ff~1:app/globals.css), eliminating the unapproved navy-and-gold palette."
           />
@@ -148,7 +145,6 @@ export default function DesignPreviewPage() {
       <Section tone="cream" id="style-sheet">
         <Container>
           <SectionHeading
-            eyebrow="Section 8 Deliverable"
             title="Shared style sheet: typography, buttons & interactive states"
             intro="Refined serif headings (Source Serif 4) paired with a clean sans-serif body font (Source Sans 3), rectangular buttons with subtly softened 3px corners, and accessible keyboard focus states."
           />
@@ -156,7 +152,9 @@ export default function DesignPreviewPage() {
           <div className="mt-10 grid gap-8 lg:grid-cols-12">
             {/* Typography Specimen */}
             <div className="rounded-[3px] border border-line bg-white p-6 sm:p-8 lg:col-span-6">
-              <Eyebrow>1. Typography with character</Eyebrow>
+              <h3 className="font-serif text-[length:var(--text-body)] font-semibold text-ppf-green">
+                1. Typography with character
+              </h3>
               <div className="mt-6 space-y-5">
                 <div className="border-b border-line pb-4">
                   <p className="font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink/60">
@@ -190,7 +188,9 @@ export default function DesignPreviewPage() {
 
             {/* Button & Control States */}
             <div className="rounded-[3px] border border-line bg-white p-6 sm:p-8 lg:col-span-6">
-              <Eyebrow>2. Restrained, consistent buttons &amp; states</Eyebrow>
+              <h3 className="font-serif text-[length:var(--text-body)] font-semibold text-ppf-green">
+                2. Restrained, consistent buttons &amp; states
+              </h3>
               <p className="mt-3 text-sm text-ink/75">
                 Original PPF green (`#00332E`), rectangular shape with subtly
                 softened 3px corners, hover (`#00665C`), active press state
@@ -242,8 +242,7 @@ export default function DesignPreviewPage() {
         <Container>
           <div className="grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-6">
-              <Eyebrow>Section 4.2 Deliverable</Eyebrow>
-              <h2 className="mt-3 font-serif text-2xl text-navy sm:text-3xl">
+              <h2 className="font-serif text-2xl text-navy sm:text-3xl">
                 Active calculator assumptions (`lib/calculator-config.ts`)
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-ink/75">
@@ -299,8 +298,7 @@ export default function DesignPreviewPage() {
             </div>
 
             <div className="lg:col-span-6">
-              <Eyebrow>Definition of Done · Remaining Owner Inputs</Eyebrow>
-              <h2 className="mt-3 font-serif text-2xl text-navy sm:text-3xl">
+              <h2 className="font-serif text-2xl text-navy sm:text-3xl">
                 Items required from Amy before final P1/P2 sign-off
               </h2>
               <ul className="mt-6 space-y-3 text-sm">
