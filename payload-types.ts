@@ -129,6 +129,13 @@ export interface User {
   id: number;
   name?: string | null;
   role: 'admin' | 'editor';
+  /**
+   * Pending until the invited user sets their password via their invite link.
+   */
+  inviteStatus?: ('active' | 'pending') | null;
+  invitedAt?: string | null;
+  invitedBy?: (number | null) | User;
+  inviteAcceptedAt?: string | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -384,6 +391,10 @@ export interface PayloadMigration {
 export interface UsersSelect<T extends boolean = true> {
   name?: T;
   role?: T;
+  inviteStatus?: T;
+  invitedAt?: T;
+  invitedBy?: T;
+  inviteAcceptedAt?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;

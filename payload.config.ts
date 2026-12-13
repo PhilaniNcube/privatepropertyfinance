@@ -33,6 +33,14 @@ export default buildConfig({
     importMap: {
       baseDir: path.resolve(dirname),
     },
+    components: {
+      views: {
+        acceptInvite: {
+          Component: "@/payload/components/AcceptInviteView#AcceptInviteView",
+          path: "/accept-invite",
+        },
+      },
+    },
   },
   collections: [Users, Media, Projects, Articles],
   editor: lexicalEditor(),

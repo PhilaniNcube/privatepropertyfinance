@@ -1,1 +1,240 @@
 /* Custom styles for the Payload CMS admin UI. */
+
+.ppf-invite-panel {
+  margin-bottom: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  background-color: var(--theme-elevation-50, #f7f6f2);
+  border: 1px solid var(--theme-elevation-150, #e4e2dc);
+  border-radius: 6px;
+}
+
+.ppf-invite-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.ppf-invite-panel__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--theme-text, #18181b);
+}
+
+.ppf-invite-panel__subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--theme-elevation-600, #52525b);
+}
+
+.ppf-invite-form__grid {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.4fr) minmax(160px, 1fr) minmax(180px, 1fr) auto;
+  gap: 0.875rem;
+  align-items: end;
+}
+
+@media (max-width: 960px) {
+  .ppf-invite-form__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ppf-invite-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ppf-invite-field__label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--theme-text, #18181b);
+}
+
+.ppf-invite-input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--theme-text, #18181b);
+  background-color: var(--theme-input-bg, #ffffff);
+  border: 1px solid var(--theme-elevation-250, #d4d4d8);
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.ppf-invite-input:focus {
+  outline: 2px solid #00665c;
+  outline-offset: 1px;
+}
+
+.ppf-invite-input--mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+}
+
+.ppf-invite-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 120ms ease, opacity 120ms ease;
+}
+
+.ppf-invite-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ppf-invite-btn--full {
+  width: 100%;
+}
+
+.ppf-invite-btn--primary {
+  background-color: #00332e;
+  color: #ffffff;
+}
+
+.ppf-invite-btn--primary:hover:not(:disabled) {
+  background-color: #00665c;
+}
+
+.ppf-invite-btn--secondary {
+  background-color: var(--theme-elevation-100, #ffffff);
+  color: var(--theme-text, #18181b);
+  border-color: var(--theme-elevation-250, #d4d4d8);
+}
+
+.ppf-invite-btn--secondary:hover:not(:disabled) {
+  background-color: var(--theme-elevation-150, #f4f4f5);
+}
+
+.ppf-invite-alert {
+  margin-top: 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: 4px;
+  font-size: 0.875rem;
+}
+
+.ppf-invite-alert--error {
+  background-color: var(--theme-error-100, #fef2f2);
+  color: var(--theme-error-700, #991b1b);
+  border: 1px solid var(--theme-error-300, #fecaca);
+}
+
+.ppf-invite-alert--success {
+  background-color: var(--theme-success-100, #f0fdf4);
+  color: var(--theme-success-700, #166534);
+  border: 1px solid var(--theme-success-300, #bbf7d0);
+}
+
+.ppf-invite-alert__message {
+  margin: 0 0 0.625rem;
+}
+
+.ppf-invite-copy-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.ppf-invite-copy-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.ppf-resend-card {
+  margin-top: 0.75rem;
+  padding: 1rem;
+  background-color: var(--theme-elevation-50, #f7f6f2);
+  border: 1px solid var(--theme-elevation-150, #e4e2dc);
+  border-radius: 4px;
+}
+
+.ppf-resend-card__title {
+  margin: 0 0 0.35rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--theme-text, #18181b);
+}
+
+.ppf-resend-card__text {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--theme-elevation-600, #52525b);
+}
+
+.ppf-resend-card__error {
+  margin: 0.65rem 0 0;
+  font-size: 0.8rem;
+  color: var(--theme-error-700, #991b1b);
+}
+
+.ppf-resend-card__success {
+  margin-top: 0.75rem;
+}
+
+.ppf-resend-card__status {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--theme-success-700, #166534);
+}
+
+.ppf-accept-card {
+  width: 100%;
+  max-width: 440px;
+  margin: 2rem auto;
+  padding: 2rem;
+  background-color: var(--theme-elevation-0, #ffffff);
+  border: 1px solid var(--theme-elevation-150, #e4e2dc);
+  border-radius: 8px;
+}
+
+.ppf-accept-card__eyebrow {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #005249;
+}
+
+.ppf-accept-card__title {
+  margin: 0 0 0.75rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--theme-text, #18181b);
+}
+
+.ppf-accept-card__body {
+  margin: 0 0 1.5rem;
+  font-size: 0.925rem;
+  line-height: 1.55;
+  color: var(--theme-elevation-600, #52525b);
+}
+
+.ppf-accept-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.ppf-accept-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
