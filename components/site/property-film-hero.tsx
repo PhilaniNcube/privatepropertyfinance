@@ -139,18 +139,16 @@ export function PropertyFilmHeroMedia({
               return (
                 <div
                   key={shot.src}
-                  className={`absolute inset-0 transition-opacity duration-1000 ${
-                    active ? "opacity-100" : "opacity-0"
-                  }`}
+                  className={`absolute inset-0 transition-opacity duration-1000 ${active ? "opacity-100" : "opacity-0"
+                    }`}
                 >
                   <Image
                     src={shot.src}
                     alt=""
                     fill
                     sizes="50vw"
-                    className={`object-cover transition-transform [transition-duration:4000ms] ease-out ${
-                      active && isPlaying ? "scale-[1.04]" : "scale-100"
-                    }`}
+                    className={`object-cover transition-transform [transition-duration:4000ms] ease-out ${active && isPlaying ? "scale-[1.04]" : "scale-100"
+                      }`}
                   />
                 </div>
               );
@@ -164,7 +162,7 @@ export function PropertyFilmHeroMedia({
       <div className="absolute inset-x-3 bottom-3 z-10 flex items-center justify-between gap-3">
         <span className="rounded-[2px] bg-[#00332E]/88 px-2.5 py-1 font-sans text-[0.66rem] font-medium tracking-[0.04em] text-cream/95 backdrop-blur-sm">
           {mode === "film" && canRunMotion
-            ? `${PROPERTY_SEQUENCE[shotIndex].label} · Illustrative footage`
+            ? `${PROPERTY_SEQUENCE[shotIndex].label}`
             : "Illustrative UK commercial & investment architecture"}
         </span>
 

@@ -15,17 +15,15 @@ export function CaseStudyCard({
   return (
     <article
       id={study.slug}
-      className={`group flex h-full flex-col border border-line bg-white ${
-        featured ? "lg:grid lg:grid-cols-12" : ""
-      }`}
+      className={`group flex h-full flex-col border border-line bg-white ${featured ? "lg:grid lg:grid-cols-12" : ""
+        }`}
     >
       {showImage ? (
         <div
-          className={`relative w-full overflow-hidden bg-cream-dark ${
-            featured
+          className={`relative w-full overflow-hidden bg-cream-dark ${featured
               ? "aspect-[16/10] lg:col-span-5 lg:aspect-auto lg:min-h-full"
               : "aspect-[4/3]"
-          }`}
+            }`}
         >
           <Image
             src={study.image.src}
@@ -40,15 +38,14 @@ export function CaseStudyCard({
           />
           {study.image.illustrative ? (
             <span className="absolute bottom-2.5 right-2.5 bg-[#00332E]/85 px-2.5 py-1 font-sans text-[0.62rem] font-medium tracking-[0.06em] text-cream/90 backdrop-blur-[2px]">
-              Illustrative photography
+
             </span>
           ) : null}
         </div>
       ) : null}
       <div
-        className={`flex flex-1 flex-col p-6 sm:p-7 ${
-          featured ? "lg:col-span-7 lg:p-9" : ""
-        }`}
+        className={`flex flex-1 flex-col p-6 sm:p-7 ${featured ? "lg:col-span-7 lg:p-9" : ""
+          }`}
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-gold-ink">
           <span>{study.loanType}</span>

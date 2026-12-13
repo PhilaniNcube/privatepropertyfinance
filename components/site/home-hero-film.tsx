@@ -165,9 +165,8 @@ export function HomeHeroFilm({
               tabIndex={-1}
               onPlaying={() => markReady("desktop")}
               onError={handleFailure}
-              className={`absolute inset-0 hidden h-full w-full object-cover transition-opacity duration-700 lg:block ${
-                ready.desktop ? "opacity-100" : "opacity-0"
-              }`}
+              className={`absolute inset-0 hidden h-full w-full object-cover transition-opacity duration-700 lg:block ${ready.desktop ? "opacity-100" : "opacity-0"
+                }`}
             />
             <video
               ref={mobileRef}
@@ -179,9 +178,8 @@ export function HomeHeroFilm({
               tabIndex={-1}
               onPlaying={() => markReady("mobile")}
               onError={handleFailure}
-              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 lg:hidden ${
-                ready.mobile ? "opacity-100" : "opacity-0"
-              }`}
+              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 lg:hidden ${ready.mobile ? "opacity-100" : "opacity-0"
+                }`}
             />
           </>
         ) : null}
@@ -191,7 +189,7 @@ export function HomeHeroFilm({
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
         <div className="container-ppf flex justify-end pt-4 sm:pt-5">
           <span className="rounded-[2px] border border-cream/20 bg-[#002420]/55 px-2.5 py-1.5 font-sans text-[0.66rem] font-medium tracking-[0.04em] text-cream/90 backdrop-blur-md">
-            {caption} · Illustrative footage
+
           </span>
         </div>
       </div>
