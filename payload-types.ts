@@ -71,6 +71,7 @@ export interface Config {
     media: Media;
     projects: Project;
     articles: Article;
+    leads: Lead;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -82,6 +83,7 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     projects: ProjectsSelect<false> | ProjectsSelect<true>;
     articles: ArticlesSelect<false> | ArticlesSelect<true>;
+    leads: LeadsSelect<false> | LeadsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -91,8 +93,12 @@ export interface Config {
     defaultIDType: number;
   };
   fallbackLocale: null;
-  globals: {};
-  globalsSelect: {};
+  globals: {
+    'lead-settings': LeadSetting;
+  };
+  globalsSelect: {
+    'lead-settings': LeadSettingsSelect<false> | LeadSettingsSelect<true>;
+  };
   locale: null;
   widgets: {
     collections: CollectionsWidget;
@@ -303,6 +309,132 @@ export interface Article {
   _status?: ('draft' | 'published') | null;
 }
 /**
+ * Companies House lead intelligence pipeline. Internal B2B use only — honour suppressed/opted-out records.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "leads".
+ */
+export interface Lead {
+  id: number;
+  companyNumber: string;
+  companyName: string;
+  financeLine:
+    | 'commercial-mortgages'
+    | 'bridging-loans'
+    | 'development-finance'
+    | 'foreign-national-buy-to-let-mortgages';
+  status: 'new' | 'reviewing' | 'contacted' | 'qualified' | 'won' | 'lost' | 'suppressed';
+  priority: 'hot' | 'warm' | 'cold';
+  score: number;
+  source: 'demo' | 'companies-house';
+  companyType?: string | null;
+  companyStatus?: string | null;
+  incorporatedAt?: string | null;
+  accountsCategory?: string | null;
+  registeredOffice?: string | null;
+  /**
+   * Normalised registered office key used to flag formation-agent address noise.
+   */
+  registeredOfficeKey?: string | null;
+  sicCodes?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  nonUkResidency?: boolean | null;
+  serialDeveloper?: boolean | null;
+  /**
+   * Estimated end of the short-term charge term.
+   */
+  chargeMaturityDate?: string | null;
+  /**
+   * When the refinance/exit outreach window opens.
+   */
+  exitWindowDate?: string | null;
+  exitLenderName?: string | null;
+  lenderMatches?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  signals?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  scoreBreakdown?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  officers?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  pscs?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  charges?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  sourceQuery?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  outreachBrief?: string | null;
+  notes?: string | null;
+  activities?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  lastContactedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -341,6 +473,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'articles';
         value: number | Article;
+      } | null)
+    | ({
+        relationTo: 'leads';
+        value: number | Lead;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -526,6 +662,44 @@ export interface ArticlesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "leads_select".
+ */
+export interface LeadsSelect<T extends boolean = true> {
+  companyNumber?: T;
+  companyName?: T;
+  financeLine?: T;
+  status?: T;
+  priority?: T;
+  score?: T;
+  source?: T;
+  companyType?: T;
+  companyStatus?: T;
+  incorporatedAt?: T;
+  accountsCategory?: T;
+  registeredOffice?: T;
+  registeredOfficeKey?: T;
+  sicCodes?: T;
+  nonUkResidency?: T;
+  serialDeveloper?: T;
+  chargeMaturityDate?: T;
+  exitWindowDate?: T;
+  exitLenderName?: T;
+  lenderMatches?: T;
+  signals?: T;
+  scoreBreakdown?: T;
+  officers?: T;
+  pscs?: T;
+  charges?: T;
+  sourceQuery?: T;
+  outreachBrief?: T;
+  notes?: T;
+  activities?: T;
+  lastContactedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv_select".
  */
 export interface PayloadKvSelect<T extends boolean = true> {
@@ -563,6 +737,51 @@ export interface PayloadMigrationsSelect<T extends boolean = true> {
   batch?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * Watchlist lenders and short-term charge assumptions used to score bridging and refinance signals.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "lead-settings".
+ */
+export interface LeadSetting {
+  id: number;
+  /**
+   * Matched case-insensitively against the persons entitled on company charges.
+   */
+  bridgingLenders?:
+    | {
+        name: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Typical bridge term in months, used to estimate the exit/maturity date.
+   */
+  bridgeTermMonths?: number | null;
+  /**
+   * How many months before estimated maturity the follow-up window opens.
+   */
+  followUpLeadMonths?: number | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "lead-settings_select".
+ */
+export interface LeadSettingsSelect<T extends boolean = true> {
+  bridgingLenders?:
+    | T
+    | {
+        name?: T;
+        id?: T;
+      };
+  bridgeTermMonths?: T;
+  followUpLeadMonths?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

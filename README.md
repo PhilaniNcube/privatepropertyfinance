@@ -55,6 +55,10 @@ NEXT_PUBLIC_NOINDEX=true   # force noindex (staging previews)
 
 Vercel preview deployments are noindexed automatically when `VERCEL_ENV=preview`.
 
+## Lead Finder dashboard
+
+An internal, authenticated lead-intelligence dashboard lives under `app/(dashboard)` at `/leads`, powered by the Companies House Public Data API and Payload collections (`leads` + `lead-settings` global). Add `COMPANIES_HOUSE_API_KEY` to `.env.local` to switch from clearly-labelled demo data to live filings. See [LEAD_FINDER.md](./LEAD_FINDER.md) for the full feature map, routes, setup and next-phase notes.
+
 ## Analytics and cookies
 
 - GTM container `GTM-N255JSLF` is loaded only after analytics consent.

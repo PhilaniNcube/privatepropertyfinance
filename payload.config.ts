@@ -10,6 +10,8 @@ import { Users } from "./payload/collections/Users.ts";
 import { Media } from "./payload/collections/Media.ts";
 import { Projects } from "./payload/collections/Projects.ts";
 import { Articles } from "./payload/collections/Articles.ts";
+import { Leads } from "./payload/collections/Leads.ts";
+import { LeadSettings } from "./payload/globals/LeadSettings.ts";
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -42,7 +44,8 @@ export default buildConfig({
       },
     },
   },
-  collections: [Users, Media, Projects, Articles],
+  collections: [Users, Media, Projects, Articles, Leads],
+  globals: [LeadSettings],
   editor: lexicalEditor(),
   email: process.env.RESEND_API_KEY
     ? resendAdapter({

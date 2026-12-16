@@ -1,0 +1,225 @@
+export type FinanceLine =
+  | "commercial-mortgages"
+  | "bridging-loans"
+  | "development-finance"
+  | "foreign-national-buy-to-let-mortgages";
+
+export type LeadPriority = "hot" | "warm" | "cold";
+
+export type LeadStatus =
+  | "new"
+  | "reviewing"
+  | "contacted"
+  | "qualified"
+  | "won"
+  | "lost"
+  | "suppressed";
+
+export type LeadSource = "demo" | "companies-house";
+
+export type PlaybookId =
+  | "development-finance"
+  | "foreign-national-btl"
+  | "bridging-refinance"
+  | "commercial-mortgages"
+  | "custom";
+
+export type ScoreBreakdownItem = {
+  key: string;
+  label: string;
+  points: number;
+  reason: string;
+  tone: "positive" | "neutral" | "negative";
+};
+
+export type LeadSignal = {
+  key: string;
+  label: string;
+  detail: string;
+  tone: "positive" | "info" | "warning" | "neutral";
+};
+
+export type OfficerSummary = {
+  id?: string;
+  name: string;
+  role: string;
+  appointedOn?: string | null;
+  nationality?: string | null;
+  countryOfResidence?: string | null;
+  occupation?: string | null;
+  isNonUk: boolean;
+  appointmentCount?: number | null;
+  appointmentCountSource?: "companies-house" | "demo";
+  active: boolean;
+};
+
+export type PscSummary = {
+  name: string;
+  kind?: string | null;
+  countryOfResidence?: string | null;
+  nationality?: string | null;
+  isNonUk: boolean;
+  naturesOfControl?: string[];
+  notifiedOn?: string | null;
+  ceasedOn?: string | null;
+};
+
+export type ChargeSummary = {
+  id?: string;
+  chargeCode?: string | null;
+  status: string;
+  classification?: string | null;
+  createdOn?: string | null;
+  deliveredOn?: string | null;
+  personsEntitled: string[];
+  lenderMatch?: string | null;
+  amountSecured?: string | null;
+  monthsOld?: number | null;
+  estimatedMaturityDate?: string | null;
+  exitWindowDate?: string | null;
+  isWatchlistMatch: boolean;
+  isActive: boolean;
+  isInExitWindow: boolean;
+  isExitWindowUpcoming: boolean;
+};
+
+export type ExitWindowSummary = {
+  lenderName: string;
+  createdOn: string;
+  exitWindowDate: string;
+  estimatedMaturityDate: string;
+  chargeCode?: string | null;
+  inWindow: boolean;
+};
+
+export type QualifiedCompany = {
+  companyNumber: string;
+  companyName: string;
+  companyStatus?: string | null;
+  companyType?: string | null;
+  incorporatedAt?: string | null;
+  registeredOffice?: string | null;
+  registeredOfficeKey?: string | null;
+  sicCodes: string[];
+  accountsCategory?: string | null;
+  officers: OfficerSummary[];
+  pscs: PscSummary[];
+  charges: ChargeSummary[];
+  nonUkResidency: boolean;
+  nonUkCountries: string[];
+  serialDeveloper: boolean;
+  maxAppointments: number;
+  activeChargeCount: number;
+  watchlistCharge: ChargeSummary | null;
+  estimatedExitWindow: ExitWindowSummary | null;
+  sharedOfficeCount?: number;
+  source: LeadSource;
+  isDemo: boolean;
+};
+
+export type LeadCandidate = QualifiedCompany & {
+  financeLine: FinanceLine;
+  playbook?: PlaybookId;
+  score: number;
+  priority: LeadPriority;
+  breakdown: ScoreBreakdownItem[];
+  signals: LeadSignal[];
+  sharedOfficeCount: number;
+  outreachBrief: string;
+};
+
+export type LeadFinderSettings = {
+  bridgingLenders: string[];
+  bridgeTermMonths: number;
+  followUpLeadMonths: number;
+};
+
+export type DemoSearchQuery = {
+  playbook?: PlaybookId;
+  query?: string;
+  sicCodes?: string[];
+  companyType?: string;
+  location?: string;
+  incorporatedFrom?: string;
+  incorporatedTo?: string;
+  limit: number;
+};
+
+export type DiscoveryQuerySummary = {
+  label: string;
+  description: string;
+  totalResults?: number;
+};
+
+export type DiscoveryResult = {
+  ok: true;
+  mode: "live" | "demo";
+  financeLine: FinanceLine;
+  playbook: PlaybookId;
+  playbookName: string;
+  candidates: LeadCandidate[];
+  totalResults: number;
+  queries: DiscoveryQuerySummary[];
+  requestsUsed: number;
+  rateLimit: {
+    limit: number;
+    windowSeconds: number;
+    used: number;
+    remaining: number;
+  };
+  fetchedAt: string;
+  notice?: string;
+};
+
+export type DiscoveryError = {
+  ok: false;
+  mode: "live" | "demo";
+  error: string;
+  detail?: string;
+};
+
+export type DiscoveryResponse = DiscoveryResult | DiscoveryError;
+
+export type LeadActivity = {
+  id: string;
+  type: "saved" | "status" | "note";
+  text: string;
+  at: string;
+  by?: string;
+};
+
+export type SavedLead = {
+  id: number;
+  companyNumber: string;
+  companyName: string;
+  financeLine: FinanceLine;
+  status: LeadStatus;
+  priority: LeadPriority;
+  score: number;
+  source: LeadSource;
+  companyType?: string | null;
+  companyStatus?: string | null;
+  incorporatedAt?: string | null;
+  accountsCategory?: string | null;
+  registeredOffice?: string | null;
+  registeredOfficeKey?: string | null;
+  sicCodes: string[];
+  nonUkResidency: boolean;
+  serialDeveloper: boolean;
+  chargeMaturityDate?: string | null;
+  exitWindowDate?: string | null;
+  exitLenderName?: string | null;
+  lenderMatches: string[];
+  signals: LeadSignal[];
+  scoreBreakdown: ScoreBreakdownItem[];
+  officers: OfficerSummary[];
+  pscs: PscSummary[];
+  charges: ChargeSummary[];
+  sourceQuery?: Record<string, unknown> | null;
+  outreachBrief?: string | null;
+  notes?: string | null;
+  activities: LeadActivity[];
+  lastContactedAt?: string | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+};
