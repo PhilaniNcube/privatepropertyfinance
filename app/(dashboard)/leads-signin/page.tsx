@@ -105,23 +105,7 @@ export default async function LeadsSignInPage() {
               </p>
             </div>
 
-            <div
-              className={`mb-5 flex items-start gap-2 border px-3 py-2.5 text-[11.5px] leading-relaxed ${
-                liveMode
-                  ? "border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]"
-                  : "border-[#FEDF89] bg-[#FFFAEB] text-[#93370D]"
-              }`}
-            >
-              <span
-                className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${liveMode ? "bg-[#12B76A]" : "bg-[#F79009]"}`}
-                aria-hidden="true"
-              />
-              <p>
-                {liveMode
-                  ? "Live Companies House API key detected. Searches will query public filings directly."
-                  : "Demo mode is active. Add COMPANIES_HOUSE_API_KEY to .env.local to switch to live Companies House data."}
-              </p>
-            </div>
+
 
             <LoginForm />
           </div>

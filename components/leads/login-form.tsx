@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, LockKeyhole } from "lucide-react";
 import { buttonClassName } from "./button-styles";
 import { inputClass, labelClass } from "./ui";
+import { Button } from "../ui/button";
 
 export function LoginForm() {
   const router = useRouter();
@@ -95,7 +96,7 @@ export function LoginForm() {
         </p>
       ) : null}
 
-      <button
+      <Button
         type="submit"
         disabled={submitting}
         className={buttonClassName({
@@ -117,11 +118,8 @@ export function LoginForm() {
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </>
         )}
-      </button>
-      <p className="text-center text-[11px] leading-relaxed text-ink/50">
-        Use your Payload CMS account. Need access? Ask an administrator to
-        invite you from the CMS.
-      </p>
+      </Button>
+
     </form>
   );
 }
