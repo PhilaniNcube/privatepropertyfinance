@@ -4,7 +4,12 @@ import config from "@payload-config";
 import { login } from "@payloadcms/next/auth";
 import { APIError } from "payload";
 import { redirect, RedirectType } from "next/navigation";
-import { loginSchema, type LoginActionState } from "@/lib/leads/login-schema";
+import type { FieldErrors } from "react-hook-form";
+import {
+  loginSchema,
+  type LoginActionState,
+  type LoginFormValues,
+} from "@/lib/leads/login-schema";
 
 function getPublicAuthErrorMessage(error: unknown): string | null {
   if (error instanceof APIError) {
@@ -36,9 +41,18 @@ export async function signInLeadUserAction(
   });
 
   if (!parsed.success) {
+    const flattened = parsed.error.flatten().fieldErrors;
+    const errors: FieldErrors<LoginFormValues> = {};
+    if (flattened.email?.[0]) {
+      errors.email = { type: "server", message: flattened.email[0] };
+    }
+    if (flattened.password?.[0]) {
+      errors.password = { type: "server", message: flattened.password[0] };
+    }
+
     return {
       error: "Please check your email and password.",
-      fieldErrors: parsed.error.flatten().fieldErrors,
+      errors,
     };
   }
 

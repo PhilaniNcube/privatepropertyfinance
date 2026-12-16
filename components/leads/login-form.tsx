@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect } from "react";
+import { startTransition, useActionState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, ArrowRight, Loader2, LockKeyhole } from "lucide-react";
@@ -34,22 +34,8 @@ export function LoginForm() {
       email: "",
       password: "",
     },
+    errors: state.errors,
   });
-
-  useEffect(() => {
-    const fieldErrors = state.fieldErrors;
-    if (!fieldErrors) return;
-
-    const emailError = fieldErrors.email?.[0];
-    if (emailError) {
-      form.setError("email", { type: "server", message: emailError });
-    }
-
-    const passwordError = fieldErrors.password?.[0];
-    if (passwordError) {
-      form.setError("password", { type: "server", message: passwordError });
-    }
-  }, [state, form]);
 
   function onSubmit(values: LoginFormValues) {
     if (isPending) return;

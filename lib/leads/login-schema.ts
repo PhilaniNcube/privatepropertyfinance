@@ -1,3 +1,4 @@
+import type { FieldErrors } from "react-hook-form";
 import { z } from "zod";
 
 export const loginSchema = z.object({
@@ -13,10 +14,7 @@ export type LoginFormValues = z.infer<typeof loginSchema>;
 
 export type LoginActionState = {
   error: string | null;
-  fieldErrors?: {
-    email?: string[];
-    password?: string[];
-  };
+  errors?: FieldErrors<LoginFormValues>;
 };
 
 export const initialLoginActionState: LoginActionState = {
