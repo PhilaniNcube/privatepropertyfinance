@@ -6,7 +6,6 @@ import {
   Check,
   CircleAlert,
   Landmark,
-  UserRound,
 } from "lucide-react";
 import { saveCandidateAction } from "@/app/(dashboard)/leads/actions";
 import {
@@ -20,6 +19,7 @@ import {
 import { sicLabel } from "@/lib/leads/playbooks";
 import type { LeadCandidate, LeadSignal } from "@/lib/leads/types";
 import { CopyButton } from "./copy-button";
+import { DecisionMakersSection } from "./decision-maker-panel";
 import { SubmitButton } from "./submit-button";
 import { buttonClassName } from "./button-styles";
 import { FinanceLineBadge, Pill, ScoreRing } from "./ui";
@@ -44,7 +44,6 @@ export function LeadDiscoveryCard({
   savedLeadId?: number | null;
 }) {
   const today = todayIso();
-  const activeOfficers = candidate.officers.filter((officer) => officer.active);
   const charges = [...candidate.charges].sort((left, right) => {
     if (left.isActive !== right.isActive) return left.isActive ? -1 : 1;
     return (right.createdOn ?? "").localeCompare(left.createdOn ?? "");
@@ -228,81 +227,14 @@ export function LeadDiscoveryCard({
         </div>
 
         <div className="space-y-5 bg-[#FAFBFA] px-5 py-5 sm:px-6">
-          <section>
-            <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ppf-mid">
-              <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
-              Decision makers
-            </h3>
-            {activeOfficers.length || candidate.pscs.length ? (
-              <div className="space-y-2.5">
-                {activeOfficers.slice(0, 3).map((officer, index) => (
-                  <div
-                    key={`${officer.name}-${index}`}
-                    className="border border-line bg-white px-3 py-2.5"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-[13px] font-semibold text-ppf-green">
-                          {officer.name}
-                        </p>
-                        <p className="mt-0.5 text-[11px] capitalize text-ink/50">
-                          {officer.role.replace(/-/g, " ")}
-                          {officer.occupation ? ` · ${officer.occupation}` : ""}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {officer.isNonUk ? (
-                          <Pill tone="positive">
-                            {officer.countryOfResidence || officer.nationality || "Non-UK"}
-                          </Pill>
-                        ) : officer.countryOfResidence || officer.nationality ? (
-                          <Pill tone="neutral">
-                            {officer.countryOfResidence || officer.nationality}
-                          </Pill>
-                        ) : null}
-                        {officer.appointmentCount != null ? (
-                          <Pill
-                            tone={
-                              officer.appointmentCount >= 3 ? "positive" : "neutral"
-                            }
-                          >
-                            {officer.appointmentCount} appt
-                            {officer.appointmentCount === 1 ? "" : "s"}
-                          </Pill>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                {candidate.pscs
-                  .filter((psc) => !psc.ceasedOn)
-                  .slice(0, 2)
-                  .map((psc) => (
-                    <div
-                      key={psc.name}
-                      className="flex flex-wrap items-center justify-between gap-2 border border-dashed border-line px-3 py-2"
-                    >
-                      <p className="text-[11px] text-ink/65">
-                        <span className="font-semibold text-ppf-green">PSC:</span>{" "}
-                        {psc.name}
-                        {psc.naturesOfControl?.length
-                          ? ` · ${psc.naturesOfControl[0].replace(/-/g, " ")}`
-                          : ""}
-                      </p>
-                      {psc.countryOfResidence || psc.nationality ? (
-                        <Pill tone={psc.isNonUk ? "positive" : "neutral"}>
-                          {psc.countryOfResidence || psc.nationality}
-                        </Pill>
-                      ) : null}
-                    </div>
-                  ))}
-              </div>
-            ) : (
-              <p className="text-xs text-ink/55">
-                No officers or PSCs returned by the API.
-              </p>
-            )}
-          </section>
+          <DecisionMakersSection
+            companyNumber={candidate.companyNumber}
+            companyName={candidate.companyName}
+            officers={candidate.officers}
+            pscs={candidate.pscs}
+            isDemo={candidate.isDemo}
+            variant="card"
+          />
 
           <section>
             <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ppf-mid">

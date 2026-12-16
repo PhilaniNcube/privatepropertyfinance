@@ -1,4 +1,4 @@
-import type { FinanceLine, LeadPriority, LeadStatus } from "./types";
+import type { FinanceLine, LeadPriority, LeadStatus, OfficerSummary } from "./types";
 
 const UK_LOCATION_TOKENS = [
   "united kingdom",
@@ -204,4 +204,49 @@ export function titleCaseCode(value: string): string {
   return value
     .replace(/-/g, " ")
     .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+const PERSON_TITLES = new Set([
+  "mr",
+  "mrs",
+  "ms",
+  "miss",
+  "mx",
+  "dr",
+  "prof",
+  "professor",
+  "sir",
+  "lord",
+  "lady",
+  "dame",
+  "rev",
+]);
+
+export function normalizePersonName(name: string): string {
+  const tokens = name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length > 0 && !PERSON_TITLES.has(token));
+
+  return tokens.sort().join(" ");
+}
+
+export function findMatchingOfficerForPsc(
+  pscName: string,
+  officers: OfficerSummary[],
+): OfficerSummary | null {
+  const target = normalizePersonName(pscName);
+  if (!target) return null;
+
+  const activeMatch = officers.find(
+    (officer) => officer.active && normalizePersonName(officer.name) === target,
+  );
+  if (activeMatch) return activeMatch;
+
+  return (
+    officers.find((officer) => normalizePersonName(officer.name) === target) ??
+    null
+  );
 }

@@ -71,9 +71,14 @@ export type ChargeSummary = {
   classification?: string | null;
   createdOn?: string | null;
   deliveredOn?: string | null;
+  resolvedOn?: string | null;
   personsEntitled: string[];
   lenderMatch?: string | null;
   amountSecured?: string | null;
+  securedDetailsType?: string | null;
+  particularsDescription?: string | null;
+  particularsFlags?: string[];
+  chargeLink?: string | null;
   monthsOld?: number | null;
   estimatedMaturityDate?: string | null;
   exitWindowDate?: string | null;
@@ -223,3 +228,101 @@ export type SavedLead = {
   updatedAt?: string | null;
   createdAt?: string | null;
 };
+
+export type DecisionMakerCompanyRole = {
+  role: string;
+  appointedOn?: string | null;
+  resignedOn?: string | null;
+  active: boolean;
+  occupation?: string | null;
+};
+
+export type DecisionMakerConnectedCompany = {
+  companyNumber: string;
+  companyName: string;
+  companyStatus?: string | null;
+  isCurrentLeadCompany: boolean;
+  hasActiveRole: boolean;
+  roles: DecisionMakerCompanyRole[];
+  chargesStatus: "loaded" | "not_checked" | "error";
+  chargesError?: string | null;
+  totalChargesCount: number | null;
+  outstandingChargesCount: number;
+  satisfiedChargesCount: number;
+  watchlistMatchCount: number;
+  charges: ChargeSummary[];
+};
+
+export type DecisionMakerSearchCandidate = {
+  officerId: string;
+  name: string;
+  appointmentCount?: number | null;
+  dateOfBirth?: { month?: number; year?: number } | null;
+  addressSnippet?: string | null;
+  description?: string | null;
+};
+
+export type DecisionMakerPortfolioSummary = {
+  totalAppointments: number;
+  totalConnectedCompanies: number;
+  activeCompaniesCount: number;
+  checkedCompaniesCount: number;
+  uncheckedCompaniesCount: number;
+  companiesWithOutstandingCharges: number;
+  totalOutstandingCharges: number;
+  totalSatisfiedCharges: number;
+  watchlistMatchesCount: number;
+};
+
+export type DecisionMakerPortfolioResponse =
+  | {
+      ok: true;
+      mode: "live" | "demo";
+      resolution: "direct" | "matched_by_company" | "ambiguous" | "not_found";
+      person: {
+        officerId: string | null;
+        name: string;
+        dateOfBirth?: { month?: number; year?: number } | null;
+        appointmentsUrl?: string | null;
+      };
+      summary: DecisionMakerPortfolioSummary;
+      companies: DecisionMakerConnectedCompany[];
+      candidates?: DecisionMakerSearchCandidate[];
+      requestsUsed: number;
+      rateLimit: {
+        limit: number;
+        windowSeconds: number;
+        used: number;
+        remaining: number;
+      };
+      notice?: string;
+    }
+  | {
+      ok: false;
+      error: string;
+      status?: number;
+    };
+
+export type CompanyChargesLookupResponse =
+  | {
+      ok: true;
+      mode: "live" | "demo";
+      companyNumber: string;
+      totalChargesCount: number;
+      outstandingChargesCount: number;
+      satisfiedChargesCount: number;
+      watchlistMatchCount: number;
+      charges: ChargeSummary[];
+      requestsUsed: number;
+      rateLimit: {
+        limit: number;
+        windowSeconds: number;
+        used: number;
+        remaining: number;
+      };
+    }
+  | {
+      ok: false;
+      error: string;
+      status?: number;
+    };

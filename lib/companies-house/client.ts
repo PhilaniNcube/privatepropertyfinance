@@ -4,6 +4,7 @@ import type {
   ChargesResponse,
   CompanyProfile,
   OfficerAppointmentsResponse,
+  OfficerSearchResponse,
   OfficersResponse,
   PscsResponse,
 } from "./types";
@@ -238,6 +239,23 @@ export async function getCompanyCharges(
     })}`,
     { allowNotFound: true },
   );
+}
+
+export async function searchOfficers(
+  query: string,
+  itemsPerPage = 10,
+): Promise<OfficerSearchResponse> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return { items: [], total_results: 0 };
+  }
+  const result = await companiesHouseGet<OfficerSearchResponse>(
+    `/search/officers${buildQuery({
+      q: trimmed,
+      items_per_page: itemsPerPage,
+    })}`,
+  );
+  return result ?? { items: [], total_results: 0 };
 }
 
 export async function getOfficerAppointments(

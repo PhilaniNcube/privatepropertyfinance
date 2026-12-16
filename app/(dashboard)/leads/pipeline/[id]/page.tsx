@@ -13,7 +13,6 @@ import {
   Landmark,
   Repeat2,
   ShieldAlert,
-  UserRound,
 } from "lucide-react";
 import { requireLeadUser } from "@/lib/leads/auth";
 import {
@@ -36,6 +35,7 @@ import {
   updateLeadStatusAction,
 } from "@/app/(dashboard)/leads/actions";
 import { CopyButton } from "@/components/leads/copy-button";
+import { DecisionMakersSection } from "@/components/leads/decision-maker-panel";
 import { SubmitButton } from "@/components/leads/submit-button";
 import { buttonClassName } from "@/components/leads/button-styles";
 import { NoteForm } from "@/components/leads/note-form";
@@ -308,134 +308,14 @@ export default async function LeadDetailPage({ params }: { params: Params }) {
             title="Decision makers"
             action={<Pill tone="neutral">{activeOfficers.length} active officer{activeOfficers.length === 1 ? "" : "s"}</Pill>}
           >
-            {lead.officers.length || lead.pscs.length ? (
-              <div className="space-y-4">
-                {lead.officers.length ? (
-                  <div>
-                    <h3 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-ppf-mid">
-                      <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
-                      Officers
-                    </h3>
-                    <ul className="divide-y divide-line border border-line">
-                      {lead.officers.map((officer, index) => (
-                        <li
-                          key={`${officer.name}-${index}`}
-                          className="flex flex-wrap items-start justify-between gap-3 px-3.5 py-3"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-ppf-green">
-                                {officer.name}
-                              </p>
-                              {!officer.active ? (
-                                <Pill tone="neutral">Resigned</Pill>
-                              ) : null}
-                              {officer.isNonUk ? (
-                                <Pill tone="positive">Non-UK</Pill>
-                              ) : null}
-                            </div>
-                            <p className="mt-0.5 text-[11px] capitalize text-ink/50">
-                              {officer.role.replace(/-/g, " ")}
-                              {officer.occupation ? ` · ${officer.occupation}` : ""}
-                              {officer.appointedOn
-                                ? ` · appointed ${formatDateUk(officer.appointedOn)}`
-                                : ""}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {officer.countryOfResidence || officer.nationality ? (
-                              <Pill
-                                tone={
-                                  officer.countryOfResidence
-                                    ? officer.isNonUk
-                                      ? "positive"
-                                      : "neutral"
-                                    : "neutral"
-                                }
-                              >
-                                {officer.countryOfResidence || officer.nationality}
-                              </Pill>
-                            ) : null}
-                            {officer.nationality &&
-                            officer.countryOfResidence &&
-                            officer.nationality !== officer.countryOfResidence ? (
-                              <Pill tone="neutral">{officer.nationality}</Pill>
-                            ) : null}
-                            {officer.appointmentCount != null ? (
-                              <Pill
-                                tone={
-                                  officer.appointmentCount >= 3
-                                    ? "positive"
-                                    : "neutral"
-                                }
-                              >
-                                {officer.appointmentCount} appointment
-                                {officer.appointmentCount === 1 ? "" : "s"}
-                              </Pill>
-                            ) : null}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-
-                {lead.pscs.length ? (
-                  <div>
-                    <h3 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-ppf-mid">
-                      <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Persons with significant control
-                    </h3>
-                    <ul className="divide-y divide-line border border-line">
-                      {lead.pscs.map((psc, index) => (
-                        <li
-                          key={`${psc.name}-${index}`}
-                          className="flex flex-wrap items-start justify-between gap-3 px-3.5 py-3"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-sm font-semibold text-ppf-green">
-                                {psc.name}
-                              </p>
-                              {psc.isNonUk ? (
-                                <Pill tone="positive">Non-UK</Pill>
-                              ) : null}
-                              {psc.ceasedOn ? (
-                                <Pill tone="neutral">Ceased</Pill>
-                              ) : null}
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-ink/50">
-                              {psc.kind?.replace(/-/g, " ") ?? "PSC"}
-                              {psc.naturesOfControl?.length
-                                ? ` · ${psc.naturesOfControl
-                                    .map((nature) => nature.replace(/-/g, " "))
-                                    .join(", ")}`
-                                : ""}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {psc.countryOfResidence || psc.nationality ? (
-                              <Pill tone={psc.isNonUk ? "positive" : "neutral"}>
-                                {psc.countryOfResidence || psc.nationality}
-                              </Pill>
-                            ) : null}
-                            {psc.notifiedOn ? (
-                              <Pill tone="neutral">
-                                Notified {formatDateUk(psc.notifiedOn)}
-                              </Pill>
-                            ) : null}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <p className="text-sm text-ink/55">
-                No officer or PSC records were stored with this lead.
-              </p>
-            )}
+            <DecisionMakersSection
+              companyNumber={lead.companyNumber}
+              companyName={lead.companyName}
+              officers={lead.officers}
+              pscs={lead.pscs}
+              isDemo={lead.source === "demo"}
+              variant="detail"
+            />
           </Panel>
 
           <Panel

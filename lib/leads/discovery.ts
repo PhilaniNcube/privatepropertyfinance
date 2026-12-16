@@ -43,6 +43,7 @@ import {
   enrichCharges,
   scoreLead,
   selectPrimaryCharge,
+  toRawChargeInput,
 } from "./scoring";
 import type {
   DiscoveryError,
@@ -315,19 +316,7 @@ async function qualifyLiveCompany(
 
   const pscs: PscSummary[] = (pscsResponse?.items ?? []).map(mapPsc);
 
-  const rawCharges = (chargesResponse?.items ?? []).map((charge) => ({
-    id: charge.id,
-    chargeCode: charge.charge_code ?? null,
-    status: charge.status ?? "unknown",
-    classification: charge.classification?.description ?? null,
-    createdOn: charge.created_on ?? null,
-    deliveredOn: charge.delivered_on ?? null,
-    personsEntitled: (charge.persons_entitled ?? [])
-      .map((person) => person.name?.trim())
-      .filter((name): name is string => Boolean(name)),
-    amountSecured: charge.amount_secured ?? null,
-    resolvedOn: charge.resolved_on ?? null,
-  }));
+  const rawCharges = (chargesResponse?.items ?? []).map(toRawChargeInput);
   const charges = enrichCharges(rawCharges, settings, now);
   const watchlistCharge = selectPrimaryCharge(charges);
   const estimatedExitWindow = buildExitWindowSummary(watchlistCharge);

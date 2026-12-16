@@ -43,6 +43,11 @@ export function findWatchlistLender(
   return null;
 }
 
+function toArray<T>(value: T | T[] | undefined | null): T[] {
+  if (!value) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
 export type RawChargeInput = {
   id?: string;
   chargeCode?: string | null;
@@ -52,10 +57,65 @@ export type RawChargeInput = {
   deliveredOn?: string | null;
   personsEntitled: string[];
   amountSecured?: string | null;
+  securedDetailsType?: string | null;
+  particularsDescription?: string | null;
+  particularsFlags?: string[];
+  chargeLink?: string | null;
   resolvedOn?: string | null;
 };
 
 export function toRawChargeInput(charge: ChargeItem): RawChargeInput {
+  const securedDetails = toArray(charge.secured_details);
+  const amountSecuredEntries = securedDetails.filter(
+    (entry) => entry.type === "amount-secured" && entry.description?.trim(),
+  );
+  const obligationsEntries = securedDetails.filter(
+    (entry) => entry.type === "obligations-secured" && entry.description?.trim(),
+  );
+  const fallbackSecuredEntries = securedDetails.filter((entry) =>
+    entry.description?.trim(),
+  );
+  const selectedSecuredEntries = amountSecuredEntries.length
+    ? amountSecuredEntries
+    : obligationsEntries.length
+      ? obligationsEntries
+      : fallbackSecuredEntries;
+
+  const uniqueSecuredDescriptions = Array.from(
+    new Set(
+      selectedSecuredEntries
+        .map((entry) => entry.description?.trim())
+        .filter((value): value is string => Boolean(value)),
+    ),
+  );
+
+  const legacyAmount = charge.amount_secured?.trim();
+  const amountSecured =
+    legacyAmount ||
+    (uniqueSecuredDescriptions.length
+      ? uniqueSecuredDescriptions.join(" · ")
+      : null);
+
+  const securedDetailsType =
+    selectedSecuredEntries[0]?.type?.trim() ??
+    (legacyAmount ? "amount-secured" : null);
+
+  const particularsList = toArray(charge.particulars);
+  const particularsDescriptions = Array.from(
+    new Set(
+      particularsList
+        .map((entry) => entry.description?.trim())
+        .filter((value): value is string => Boolean(value)),
+    ),
+  );
+  const flagSet = new Set<string>();
+  particularsList.forEach((entry) => {
+    if (entry.contains_fixed_charge) flagSet.add("Fixed charge");
+    if (entry.contains_floating_charge) flagSet.add("Floating charge");
+    if (entry.floating_charge_covers_all) flagSet.add("Covers all property");
+    if (entry.contains_negative_pledge) flagSet.add("Negative pledge");
+  });
+
   return {
     id: charge.id,
     chargeCode: charge.charge_code ?? null,
@@ -66,8 +126,14 @@ export function toRawChargeInput(charge: ChargeItem): RawChargeInput {
     personsEntitled: (charge.persons_entitled ?? [])
       .map((person) => person.name?.trim())
       .filter((name): name is string => Boolean(name)),
-    amountSecured: charge.amount_secured ?? null,
-    resolvedOn: charge.resolved_on ?? null,
+    amountSecured,
+    securedDetailsType,
+    particularsDescription: particularsDescriptions.length
+      ? particularsDescriptions.join(" · ")
+      : null,
+    particularsFlags: Array.from(flagSet),
+    chargeLink: charge.links?.self ?? null,
+    resolvedOn: charge.resolved_on ?? charge.satisfied_on ?? null,
   };
 }
 
@@ -86,11 +152,16 @@ export function enrichCharges(
     .map((charge): ChargeSummary => {
       const status = charge.status ?? "unknown";
       const statusLower = status.toLowerCase();
+      const isSatisfied =
+        Boolean(charge.resolvedOn) ||
+        statusLower === "satisfied" ||
+        statusLower.includes("fully-satisfied") ||
+        statusLower.includes("fully satisfied");
       const isActive =
-        Boolean(charge.createdOn) &&
-        !charge.resolvedOn &&
-        !statusLower.includes("fully-satisfied") &&
-        !statusLower.includes("fully satisfied");
+        !isSatisfied &&
+        (statusLower === "outstanding" ||
+          statusLower === "part-satisfied" ||
+          Boolean(charge.createdOn));
 
       const lenderMatch = findWatchlistLender(charge.personsEntitled, settings);
       const monthsOld = charge.createdOn
@@ -126,9 +197,14 @@ export function enrichCharges(
         classification: charge.classification ?? null,
         createdOn: charge.createdOn ?? null,
         deliveredOn: charge.deliveredOn ?? null,
+        resolvedOn: charge.resolvedOn ?? null,
         personsEntitled: charge.personsEntitled,
         lenderMatch,
         amountSecured: charge.amountSecured ?? null,
+        securedDetailsType: charge.securedDetailsType ?? null,
+        particularsDescription: charge.particularsDescription ?? null,
+        particularsFlags: charge.particularsFlags ?? [],
+        chargeLink: charge.chargeLink ?? null,
         monthsOld,
         estimatedMaturityDate,
         exitWindowDate,

@@ -533,7 +533,12 @@ export function qualifyDemoRecord(
 ): QualifiedCompany {
   const officers: OfficerSummary[] = record.officers.map((officer) => {
     const location = officerDecisionLocation(officer);
+    const slug = officer.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
     return {
+      id: `demo-${slug}`,
       name: officer.name,
       role: officer.role,
       appointedOn: officer.appointedOn ?? null,

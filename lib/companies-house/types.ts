@@ -127,9 +127,25 @@ export type PscsResponse = {
   ceased_count?: number;
 };
 
+export type ChargeSecuredDetail = {
+  type?: string;
+  description?: string;
+};
+
+export type ChargeParticulars = {
+  type?: string;
+  description?: string;
+  contains_floating_charge?: boolean;
+  contains_fixed_charge?: boolean;
+  floating_charge_covers_all?: boolean;
+  contains_negative_pledge?: boolean;
+  chargor_acting_as_bare_trustee?: boolean;
+};
+
 export type ChargeItem = {
   id?: string;
   charge_code?: string;
+  charge_number?: number;
   classification?: {
     description?: string;
     type?: string;
@@ -137,15 +153,12 @@ export type ChargeItem = {
   status?: string;
   created_on?: string;
   delivered_on?: string;
+  acquired_on?: string;
+  satisfied_on?: string;
   resolved_on?: string;
   amount_secured?: string;
-  particulars?: {
-    description?: string;
-    contains_floating_charge?: boolean;
-    contains_fixed_charge?: boolean;
-    floating_charge_covers_all?: boolean;
-    contains_negative_pledge?: boolean;
-  };
+  secured_details?: ChargeSecuredDetail | ChargeSecuredDetail[];
+  particulars?: ChargeParticulars | ChargeParticulars[];
   persons_entitled?: Array<{
     name?: string;
   }>;
@@ -156,21 +169,73 @@ export type ChargeItem = {
     status?: string;
     links?: { filing?: string };
   }>;
+  links?: {
+    self?: string;
+  };
 };
 
 export type ChargesResponse = {
   items?: ChargeItem[];
   total_results?: number;
+  total_count?: number;
+  unfiltered_count?: number;
+  satisfied_count?: number;
+  part_satisfied_count?: number;
 };
 
-export type OfficerAppointmentsResponse = {
-  total_results?: number;
-  items?: Array<{
-    appointed_on?: string;
-    resigned_on?: string;
+export type OfficerAppointmentItem = {
+  name?: string;
+  appointed_on?: string;
+  resigned_on?: string;
+  officer_role?: string;
+  occupation?: string;
+  nationality?: string;
+  country_of_residence?: string;
+  address?: CompaniesHouseAddress;
+  appointed_to?: {
     company_number?: string;
     company_name?: string;
     company_status?: string;
-    officer_role?: string;
-  }>;
+  };
+  links?: {
+    company?: string;
+  };
+  company_number?: string;
+  company_name?: string;
+  company_status?: string;
+};
+
+export type OfficerAppointmentsResponse = {
+  name?: string;
+  total_results?: number;
+  active_count?: number;
+  resigned_count?: number;
+  inactive_count?: number;
+  date_of_birth?: {
+    month?: number;
+    year?: number;
+  };
+  items?: OfficerAppointmentItem[];
+};
+
+export type OfficerSearchItem = {
+  title?: string;
+  snippet?: string;
+  description?: string;
+  appointment_count?: number;
+  address?: CompaniesHouseAddress;
+  date_of_birth?: {
+    month?: number;
+    year?: number;
+  };
+  links?: {
+    self?: string;
+  };
+};
+
+export type OfficerSearchResponse = {
+  items?: OfficerSearchItem[];
+  total_results?: number;
+  start_index?: number;
+  items_per_page?: number;
 };
