@@ -35,7 +35,7 @@ export default async function LeadsSettingsPage() {
   const user = await requireLeadUser();
   const { settings, persisted } = await getLeadSettings();
   const leads = await getLeads();
-  const pscIndex = await getPscIndexStatus();
+  const pscIndex = await getPscIndexStatus({ includeExactCounts: true });
   const mode = isCompaniesHouseConfigured() ? "live" : "demo";
   const rate = getRateLimitStatus();
   const suppressed = leads.filter((lead) => lead.status === "suppressed");

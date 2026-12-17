@@ -12,6 +12,7 @@ import {
   ensurePscIndexSchema,
   getTursoClient,
   invalidatePscIndexStatusCache,
+  refreshPscIndexStats,
 } from "./psc-index-db";
 import { createZipFirstEntryLineIterator, parseCsvLine } from "./zip-stream";
 
@@ -1156,6 +1157,7 @@ export async function runFullPscSync(
           runId,
         ],
       });
+      await refreshPscIndexStats(tursoClient).catch(() => {});
       invalidatePscIndexStatusCache();
     }
 

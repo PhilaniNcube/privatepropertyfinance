@@ -128,6 +128,7 @@ export default async function DirectorsPage({
   const page = resolvePage(first(params.page));
   const scanOffset = resolveScanOffset(first(params.scanOffset));
   const source = resolveDataSource(first(params.source));
+  const runRequested = first(params.run) === "1";
   const liveConfigured = Boolean(process.env.COMPANIES_HOUSE_API_KEY?.trim());
   const indexStatus = await getPscIndexStatus();
 
@@ -136,7 +137,7 @@ export default async function DirectorsPage({
     mode === "companies" &&
     (source === "index" ||
       (source === "auto" &&
-        indexStatus.totalPscs > 0 &&
+        indexStatus.hasRows &&
         peopleView !== "officers" &&
         peopleStatus === "active"));
 
@@ -160,8 +161,10 @@ export default async function DirectorsPage({
     mode === "officers"
       ? Boolean(q) || !liveConfigured
       : hasCompanyCriteria ||
-        !liveConfigured ||
-        (useTursoIndex && indexStatus.totalPscs > 0);
+        runRequested ||
+        Boolean(params.page) ||
+        Boolean(params.scanOffset) ||
+        !liveConfigured;
 
   const result = shouldRun
     ? mode === "officers"
@@ -230,6 +233,7 @@ export default async function DirectorsPage({
           peopleStatus,
           peopleView,
           pageSize: String(pageSize),
+          run: runRequested ? "1" : undefined,
         };
 
   const companyBatchSummaryPrefix =
@@ -290,14 +294,13 @@ export default async function DirectorsPage({
       </div>
 
       {mode === "companies" && liveConfigured ? (
-        indexStatus.totalPscs > 0 ? (
+        indexStatus.hasRows ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border border-[#ABEFC6] bg-[#ECFDF3] px-4 py-2.5 text-[12px] text-[#067647] sm:px-5">
             <p className="leading-relaxed">
               <span className="font-semibold">Turso PSC Directory ready:</span>{" "}
-              {indexStatus.totalPscs.toLocaleString("en-GB")} active PSCs indexed
-              ({indexStatus.nonUkPscs.toLocaleString("en-GB")} non-UK across all
-              sectors · {indexStatus.ukPscs.toLocaleString("en-GB")} UK
-              property/development SIC)
+              {indexStatus.totalPscs > 0
+                ? `${indexStatus.totalPscs.toLocaleString("en-GB")} active PSCs indexed (${indexStatus.nonUkPscs.toLocaleString("en-GB")} non-UK across all sectors · ${indexStatus.ukPscs.toLocaleString("en-GB")} UK property/development SIC)`
+                : "Active non-UK and UK property/development PSCs indexed for instant SQL search"}
               {indexStatus.latestRun?.completedAt
                 ? ` · updated ${formatDateTimeUk(indexStatus.latestRun.completedAt)}`
                 : ""}
@@ -352,6 +355,7 @@ export default async function DirectorsPage({
       >
         <form method="get" action="/leads/directors" className="space-y-5">
           <input type="hidden" name="mode" value={mode} />
+          <input type="hidden" name="run" value="1" />
 
           <div className="flex items-start gap-2 border border-[#B9E0D9] bg-[#EDF7F5] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[#005249]">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -561,7 +565,7 @@ export default async function DirectorsPage({
                     className={selectClass}
                   >
                     <option value="auto">
-                      Auto ({indexStatus.totalPscs > 0 ? "Turso PSC Index" : "Live API"})
+                      Auto ({indexStatus.hasRows ? "Turso PSC Index" : "Live API"})
                     </option>
                     <option value="index">
                       Turso PSC Index (instant, 0 API calls)

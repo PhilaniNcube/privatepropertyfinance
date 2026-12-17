@@ -18,6 +18,7 @@ export type PscSyncRunSummary = {
 
 export type PscIndexStatus = {
   available: boolean;
+  hasRows: boolean;
   totalPscs: number;
   nonUkPscs: number;
   ukPscs: number;
@@ -153,6 +154,14 @@ const SCHEMA_STATEMENTS = [
     started_at TEXT NOT NULL,
     completed_at TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS ch_psc_stats (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    total_pscs INTEGER NOT NULL DEFAULT 0,
+    non_uk_pscs INTEGER NOT NULL DEFAULT 0,
+    uk_pscs INTEGER NOT NULL DEFAULT 0,
+    property_pscs INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  )`,
 ];
 
 export async function ensurePscIndexSchema(
@@ -174,10 +183,82 @@ export async function ensurePscIndexSchema(
   }
 }
 
-const STATUS_CACHE_TTL_MS = 60_000;
+const STATUS_CACHE_TTL_MS = 300_000;
+
+export type PscIndexStatsSnapshot = {
+  totalPscs: number;
+  nonUkPscs: number;
+  ukPscs: number;
+  propertyPscs: number;
+  updatedAt: string;
+};
+
+export async function refreshPscIndexStats(
+  client?: Client,
+): Promise<PscIndexStatsSnapshot> {
+  const targetClient = client ?? getTursoClient();
+  await targetClient.execute(`
+    CREATE TABLE IF NOT EXISTS ch_psc_stats (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      total_pscs INTEGER NOT NULL DEFAULT 0,
+      non_uk_pscs INTEGER NOT NULL DEFAULT 0,
+      uk_pscs INTEGER NOT NULL DEFAULT 0,
+      property_pscs INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  const grouped = await targetClient.execute(`
+    SELECT is_property_sic, is_non_uk, COUNT(*) AS cnt
+    FROM ch_psc_directory
+    GROUP BY is_property_sic, is_non_uk
+  `);
+
+  let totalPscs = 0;
+  let nonUkPscs = 0;
+  let ukPscs = 0;
+  let propertyPscs = 0;
+
+  for (const row of grouped.rows) {
+    const cnt = Number(row.cnt ?? 0);
+    const isProp = Number(row.is_property_sic ?? 0) === 1;
+    const isNonUk = Number(row.is_non_uk ?? 0) === 1;
+    totalPscs += cnt;
+    if (isNonUk) {
+      nonUkPscs += cnt;
+    } else {
+      ukPscs += cnt;
+    }
+    if (isProp) {
+      propertyPscs += cnt;
+    }
+  }
+
+  const updatedAt = new Date().toISOString();
+  await targetClient.execute({
+    sql: `INSERT INTO ch_psc_stats (id, total_pscs, non_uk_pscs, uk_pscs, property_pscs, updated_at)
+          VALUES (1, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            total_pscs = excluded.total_pscs,
+            non_uk_pscs = excluded.non_uk_pscs,
+            uk_pscs = excluded.uk_pscs,
+            property_pscs = excluded.property_pscs,
+            updated_at = excluded.updated_at`,
+    args: [totalPscs, nonUkPscs, ukPscs, propertyPscs, updatedAt],
+  });
+
+  return {
+    totalPscs,
+    nonUkPscs,
+    ukPscs,
+    propertyPscs,
+    updatedAt,
+  };
+}
 
 export async function getPscIndexStatus(options?: {
   bypassCache?: boolean;
+  includeExactCounts?: boolean;
   client?: Client;
 }): Promise<PscIndexStatus> {
   const useDefaultCache = !options?.client && !options?.bypassCache;
@@ -185,7 +266,12 @@ export async function getPscIndexStatus(options?: {
   if (
     useDefaultCache &&
     state.statusCache &&
-    Date.now() - state.statusCache.at < STATUS_CACHE_TTL_MS
+    Date.now() - state.statusCache.at < STATUS_CACHE_TTL_MS &&
+    !(
+      options?.includeExactCounts &&
+      state.statusCache.value.hasRows &&
+      state.statusCache.value.totalPscs === 0
+    )
   ) {
     return state.statusCache.value;
   }
@@ -194,49 +280,50 @@ export async function getPscIndexStatus(options?: {
 
   try {
     const tableCheck = await client.execute(
-      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ch_psc_directory', 'ch_sync_runs')`,
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ch_psc_directory', 'ch_sync_runs', 'ch_psc_stats')`,
     );
     const tables = new Set(tableCheck.rows.map((r) => String(r.name)));
 
     if (!tables.has("ch_psc_directory")) {
-      const empty: PscIndexStatus = {
+      return {
         available: false,
+        hasRows: false,
         totalPscs: 0,
         nonUkPscs: 0,
         ukPscs: 0,
         propertyPscs: 0,
         latestRun: null,
       };
-      return empty;
     }
 
-    const countsRes = await client.execute(`
-      SELECT
-        COUNT(*) AS total_pscs,
-        COALESCE(SUM(CASE WHEN is_non_uk = 1 THEN 1 ELSE 0 END), 0) AS non_uk_pscs,
-        COALESCE(SUM(CASE WHEN is_non_uk = 0 THEN 1 ELSE 0 END), 0) AS uk_pscs,
-        COALESCE(SUM(CASE WHEN is_property_sic = 1 THEN 1 ELSE 0 END), 0) AS property_pscs
-      FROM ch_psc_directory
-    `);
+    const readQueries: string[] = [
+      `SELECT 1 AS has_row FROM ch_psc_directory LIMIT 1`,
+    ];
+    const runsIdx = tables.has("ch_sync_runs")
+      ? readQueries.push(`
+          SELECT
+            id, scope, status, snapshot_date, companies_loaded,
+            pscs_scanned, pscs_matched, rows_upserted, rows_unchanged,
+            rows_pruned, last_error, started_at, completed_at
+          FROM ch_sync_runs
+          ORDER BY started_at DESC
+          LIMIT 1
+        `) - 1
+      : -1;
+    const statsIdx = tables.has("ch_psc_stats")
+      ? readQueries.push(`
+          SELECT total_pscs, non_uk_pscs, uk_pscs, property_pscs, updated_at
+          FROM ch_psc_stats
+          WHERE id = 1
+        `) - 1
+      : -1;
 
-    const countRow = countsRes.rows[0];
-    const totalPscs = Number(countRow?.total_pscs ?? 0);
-    const nonUkPscs = Number(countRow?.non_uk_pscs ?? 0);
-    const ukPscs = Number(countRow?.uk_pscs ?? 0);
-    const propertyPscs = Number(countRow?.property_pscs ?? 0);
+    const results = await client.batch(readQueries, "read");
+    const hasRows = (results[0]?.rows.length ?? 0) > 0;
 
     let latestRun: PscSyncRunSummary | null = null;
-    if (tables.has("ch_sync_runs")) {
-      const runRes = await client.execute(`
-        SELECT
-          id, scope, status, snapshot_date, companies_loaded,
-          pscs_scanned, pscs_matched, rows_upserted, rows_unchanged,
-          rows_pruned, last_error, started_at, completed_at
-        FROM ch_sync_runs
-        ORDER BY started_at DESC
-        LIMIT 1
-      `);
-      const row = runRes.rows[0];
+    if (runsIdx >= 0) {
+      const row = results[runsIdx]?.rows[0];
       if (row) {
         latestRun = {
           id: String(row.id),
@@ -256,8 +343,33 @@ export async function getPscIndexStatus(options?: {
       }
     }
 
+    const statsRow = statsIdx >= 0 ? results[statsIdx]?.rows[0] : undefined;
+    let totalPscs = Number(statsRow?.total_pscs ?? 0);
+    let nonUkPscs = Number(statsRow?.non_uk_pscs ?? 0);
+    let ukPscs = Number(statsRow?.uk_pscs ?? 0);
+    let propertyPscs = Number(statsRow?.property_pscs ?? 0);
+    const statsUpdatedAt = statsRow?.updated_at
+      ? String(statsRow.updated_at)
+      : null;
+
+    const statsStale =
+      !statsRow ||
+      Boolean(
+        latestRun?.completedAt &&
+          (!statsUpdatedAt || statsUpdatedAt < latestRun.completedAt),
+      );
+
+    if (hasRows && options?.includeExactCounts && statsStale) {
+      const refreshed = await refreshPscIndexStats(client);
+      totalPscs = refreshed.totalPscs;
+      nonUkPscs = refreshed.nonUkPscs;
+      ukPscs = refreshed.ukPscs;
+      propertyPscs = refreshed.propertyPscs;
+    }
+
     const value: PscIndexStatus = {
       available: true,
+      hasRows,
       totalPscs,
       nonUkPscs,
       ukPscs,
@@ -272,6 +384,7 @@ export async function getPscIndexStatus(options?: {
   } catch {
     return {
       available: false,
+      hasRows: false,
       totalPscs: 0,
       nonUkPscs: 0,
       ukPscs: 0,
