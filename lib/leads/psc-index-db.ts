@@ -19,6 +19,7 @@ export type PscSyncRunSummary = {
 export type PscIndexStatus = {
   available: boolean;
   hasRows: boolean;
+  hasFts: boolean;
   totalPscs: number;
   nonUkPscs: number;
   ukPscs: number;
@@ -139,6 +140,12 @@ const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS ch_psc_dir_name_norm_idx ON ch_psc_directory (name_normalized)`,
   `CREATE INDEX IF NOT EXISTS ch_psc_dir_prop_non_uk_idx ON ch_psc_directory (is_property_sic, is_non_uk)`,
   `CREATE INDEX IF NOT EXISTS ch_psc_dir_run_idx ON ch_psc_directory (last_seen_run_id)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_non_uk_status_notified_idx ON ch_psc_directory (is_non_uk, company_status, notified_on DESC)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_country_status_notified_idx ON ch_psc_directory (country_normalized, company_status, notified_on DESC)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_nat_status_notified_idx ON ch_psc_directory (nationality_normalized, company_status, notified_on DESC)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_prop_status_notified_idx ON ch_psc_directory (is_property_sic, company_status, notified_on DESC)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_type_status_notified_idx ON ch_psc_directory (company_type, company_status, notified_on DESC)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_status_notified_idx ON ch_psc_directory (company_status, notified_on DESC)`,
   `CREATE TABLE IF NOT EXISTS ch_sync_runs (
     id TEXT PRIMARY KEY,
     scope TEXT NOT NULL,
@@ -256,6 +263,82 @@ export async function refreshPscIndexStats(
   };
 }
 
+export async function ensurePscFtsIndex(
+  client?: Client,
+  options?: { forceRebuild?: boolean },
+): Promise<{ created: boolean; rebuilt: boolean }> {
+  const targetClient = client ?? getTursoClient();
+  const existing = await targetClient.execute(
+    `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ch_psc_fts' LIMIT 1`,
+  );
+  const alreadyExists = existing.rows.length > 0;
+
+  await targetClient.batch(
+    [
+      `CREATE VIRTUAL TABLE IF NOT EXISTS ch_psc_fts USING fts5(
+        name,
+        company_name,
+        sic_codes,
+        company_number,
+        content='ch_psc_directory',
+        content_rowid='rowid',
+        tokenize='unicode61 remove_diacritics 2'
+      )`,
+      `CREATE TRIGGER IF NOT EXISTS ch_psc_fts_ai AFTER INSERT ON ch_psc_directory BEGIN
+        INSERT INTO ch_psc_fts(rowid, name, company_name, sic_codes, company_number)
+        VALUES (new.rowid, new.name, new.company_name, new.sic_codes, new.company_number);
+      END`,
+      `CREATE TRIGGER IF NOT EXISTS ch_psc_fts_ad AFTER DELETE ON ch_psc_directory BEGIN
+        INSERT INTO ch_psc_fts(ch_psc_fts, rowid, name, company_name, sic_codes, company_number)
+        VALUES ('delete', old.rowid, old.name, old.company_name, old.sic_codes, old.company_number);
+      END`,
+      `CREATE TRIGGER IF NOT EXISTS ch_psc_fts_au AFTER UPDATE ON ch_psc_directory BEGIN
+        INSERT INTO ch_psc_fts(ch_psc_fts, rowid, name, company_name, sic_codes, company_number)
+        VALUES ('delete', old.rowid, old.name, old.company_name, old.sic_codes, old.company_number);
+        INSERT INTO ch_psc_fts(rowid, name, company_name, sic_codes, company_number)
+        VALUES (new.rowid, new.name, new.company_name, new.sic_codes, new.company_number);
+      END`,
+    ],
+    "write",
+  );
+
+  const shouldRebuild = !alreadyExists || Boolean(options?.forceRebuild);
+  if (shouldRebuild) {
+    await targetClient.execute(
+      `INSERT INTO ch_psc_fts(ch_psc_fts) VALUES ('rebuild')`,
+    );
+    invalidatePscIndexStatusCache();
+  }
+
+  return { created: !alreadyExists, rebuilt: shouldRebuild };
+}
+
+export async function analyzePscIndex(client?: Client): Promise<void> {
+  const targetClient = client ?? getTursoClient();
+  await targetClient.execute(`ANALYZE ch_psc_directory`);
+}
+
+export async function hasPscFtsIndex(client?: Client): Promise<boolean> {
+  const state = getGlobalState();
+  if (
+    !client &&
+    state.statusCache &&
+    Date.now() - state.statusCache.at < STATUS_CACHE_TTL_MS
+  ) {
+    return state.statusCache.value.hasFts;
+  }
+
+  const targetClient = client ?? getTursoClient();
+  try {
+    const res = await targetClient.execute(
+      `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ch_psc_fts' LIMIT 1`,
+    );
+    return res.rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export async function getPscIndexStatus(options?: {
   bypassCache?: boolean;
   includeExactCounts?: boolean;
@@ -280,7 +363,7 @@ export async function getPscIndexStatus(options?: {
 
   try {
     const tableCheck = await client.execute(
-      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ch_psc_directory', 'ch_sync_runs', 'ch_psc_stats')`,
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ch_psc_directory', 'ch_sync_runs', 'ch_psc_stats', 'ch_psc_fts')`,
     );
     const tables = new Set(tableCheck.rows.map((r) => String(r.name)));
 
@@ -288,6 +371,7 @@ export async function getPscIndexStatus(options?: {
       return {
         available: false,
         hasRows: false,
+        hasFts: false,
         totalPscs: 0,
         nonUkPscs: 0,
         ukPscs: 0,
@@ -295,6 +379,8 @@ export async function getPscIndexStatus(options?: {
         latestRun: null,
       };
     }
+
+    const hasFts = tables.has("ch_psc_fts");
 
     const readQueries: string[] = [
       `SELECT 1 AS has_row FROM ch_psc_directory LIMIT 1`,
@@ -370,6 +456,7 @@ export async function getPscIndexStatus(options?: {
     const value: PscIndexStatus = {
       available: true,
       hasRows,
+      hasFts,
       totalPscs,
       nonUkPscs,
       ukPscs,
@@ -385,6 +472,7 @@ export async function getPscIndexStatus(options?: {
     return {
       available: false,
       hasRows: false,
+      hasFts: false,
       totalPscs: 0,
       nonUkPscs: 0,
       ukPscs: 0,

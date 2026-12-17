@@ -14,7 +14,8 @@
     "db:migrate": "node ./node_modules/payload/bin.js migrate --disable-transpile",
     "db:migrate:create": "node ./node_modules/payload/bin.js migrate:create --disable-transpile",
     "seed": "node payload/seed.ts",
-    "sync:psc": "tsx scripts/sync-psc-index.ts"
+    "sync:psc": "tsx scripts/sync-psc-index.ts",
+    "optimize:psc": "tsx scripts/optimize-psc-index.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

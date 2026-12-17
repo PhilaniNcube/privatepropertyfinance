@@ -9,6 +9,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { isNonUkLocation, joinAddressParts, normalizePersonName } from "./format";
 import {
+  ensurePscFtsIndex,
   ensurePscIndexSchema,
   getTursoClient,
   invalidatePscIndexStatusCache,
@@ -648,6 +649,7 @@ export async function runFullPscSync(
   const tursoClient = options.client ?? getTursoClient();
 
   await ensurePscIndexSchema(tursoClient);
+  await ensurePscFtsIndex(tursoClient);
 
   const runId = `psc-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
   const startedAt = new Date().toISOString();

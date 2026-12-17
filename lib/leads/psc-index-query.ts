@@ -5,12 +5,11 @@ import {
   NON_UK_QUERY_TOKENS,
   parseCompanyNumbersInput,
   RESIDENCY_ALIASES,
-  UK_CONSTITUENT_TOKENS,
   UK_WIDE_QUERY_TOKENS,
 } from "./directors-search";
 import { normalizePersonName } from "./format";
 import { COMPANY_TYPE_OPTIONS, parseSicCodes } from "./playbooks";
-import { getTursoClient } from "./psc-index-db";
+import { getTursoClient, hasPscFtsIndex } from "./psc-index-db";
 import type {
   CompanyStatusFilter,
   DirectoryPersonCompanyMatch,
@@ -28,6 +27,13 @@ export type TursoPscSearchFilters = {
   page?: number;
   pageSize?: number;
 };
+
+const COUNT_CAP = 10_000;
+
+function sanitizeFtsTokens(input: string): string[] {
+  const matches = input.normalize("NFKC").match(/[A-Za-z0-9\u00C0-\u024F]+/g);
+  return matches ? matches.filter(Boolean) : [];
+}
 
 function clampIndexPageSize(size?: number): number {
   if (size === 5 || size === 10 || size === 15 || size === 25 || size === 50) {
@@ -93,21 +99,31 @@ export async function searchPscDirectoryInTurso(
       : 1;
   const explicitNumbers = parseCompanyNumbersInput(q);
 
+  const useFts = await hasPscFtsIndex(options?.client);
+
   const conditions: string[] = [];
   const args: InValue[] = [];
+  const ftsClauses: string[] = [];
 
   if (explicitNumbers?.length) {
     const placeholders = explicitNumbers.map(() => "?").join(", ");
     conditions.push(`company_number IN (${placeholders})`);
     args.push(...explicitNumbers);
   } else if (q) {
-    const qLower = `%${q.toLowerCase()}%`;
-    const qUpper = `%${q.toUpperCase()}%`;
-    const norm = `%${normalizePersonName(q) || q.toLowerCase()}%`;
-    conditions.push(
-      `(LOWER(COALESCE(company_name, '')) LIKE ? OR company_number LIKE ? OR name_normalized LIKE ?)`,
-    );
-    args.push(qLower, qUpper, norm);
+    const ftsTokens = useFts ? sanitizeFtsTokens(q) : [];
+    if (useFts && ftsTokens.length > 0) {
+      ftsClauses.push(
+        `{name company_name company_number}:(${ftsTokens.map((t) => `"${t}"*`).join(" ")})`,
+      );
+    } else {
+      const qLower = `%${q.toLowerCase()}%`;
+      const qUpper = `%${q.toUpperCase()}%`;
+      const norm = `%${normalizePersonName(q) || q.toLowerCase()}%`;
+      conditions.push(
+        `(LOWER(COALESCE(company_name, '')) LIKE ? OR company_number LIKE ? OR name_normalized LIKE ?)`,
+      );
+      args.push(qLower, qUpper, norm);
+    }
   }
 
   if (residency) {
@@ -116,49 +132,49 @@ export async function searchPscDirectoryInTurso(
       conditions.push(`is_non_uk = 1`);
     } else if (UK_WIDE_QUERY_TOKENS.has(lower)) {
       conditions.push(`is_non_uk = 0`);
-    } else if (UK_CONSTITUENT_TOKENS.includes(lower)) {
-      const otherTokens = UK_CONSTITUENT_TOKENS.filter((t) => t !== lower);
-      const excludeOthers = otherTokens
-        .map(
-          () =>
-            `LOWER(COALESCE(country_normalized, '') || ' ' || COALESCE(nationality_normalized, '')) NOT LIKE ?`,
-        )
-        .join(" AND ");
-      conditions.push(
-        `(country_normalized LIKE ? OR nationality_normalized LIKE ? OR (is_non_uk = 0 AND ${excludeOthers}))`,
-      );
-      args.push(`%${lower}%`, `%${lower}%`);
-      for (const other of otherTokens) {
-        args.push(`%${other}%`);
-      }
     } else {
-      const candidates = RESIDENCY_ALIASES[lower] ?? [lower];
+      const candidates = Array.from(
+        new Set(RESIDENCY_ALIASES[lower] ?? [lower]),
+      );
       const inPlaceholders = candidates.map(() => "?").join(", ");
-      const likeParts = candidates
-        .map(
-          () =>
-            `country_normalized LIKE ? OR nationality_normalized LIKE ? OR LOWER(COALESCE(identification_summary, '')) LIKE ?`,
-        )
-        .join(" OR ");
       conditions.push(
-        `(country_normalized IN (${inPlaceholders}) OR nationality_normalized IN (${inPlaceholders}) OR ${likeParts})`,
+        `(country_normalized IN (${inPlaceholders}) OR nationality_normalized IN (${inPlaceholders}))`,
       );
       args.push(...candidates, ...candidates);
-      for (const candidate of candidates) {
-        const pattern = `%${candidate}%`;
-        args.push(pattern, pattern, pattern);
-      }
     }
   }
 
   if (sicCodes.length > 0) {
-    const sicParts = sicCodes.map(
-      () => `(',' || COALESCE(sic_codes, '') || ',') LIKE ?`,
-    );
-    conditions.push(`(${sicParts.join(" OR ")})`);
-    for (const code of sicCodes) {
-      args.push(`%,${code},%`);
+    if (
+      sicCodes.every((code) => code.startsWith("41") || code.startsWith("68"))
+    ) {
+      conditions.push(`is_property_sic = 1`);
     }
+
+    const sanitizedCodes = sicCodes
+      .map((code) => code.replace(/[^A-Za-z0-9]/g, ""))
+      .filter(Boolean);
+
+    if (useFts && sanitizedCodes.length > 0) {
+      ftsClauses.push(
+        `sic_codes:(${sanitizedCodes.map((code) => `"${code}"`).join(" OR ")})`,
+      );
+    } else {
+      const sicParts = sicCodes.map(
+        () => `(',' || COALESCE(sic_codes, '') || ',') LIKE ?`,
+      );
+      conditions.push(`(${sicParts.join(" OR ")})`);
+      for (const code of sicCodes) {
+        args.push(`%,${code},%`);
+      }
+    }
+  }
+
+  if (ftsClauses.length > 0) {
+    conditions.push(
+      `rowid IN (SELECT rowid FROM ch_psc_fts WHERE ch_psc_fts MATCH ?)`,
+    );
+    args.push(ftsClauses.join(" AND "));
   }
 
   if (companyType) {
@@ -167,36 +183,45 @@ export async function searchPscDirectoryInTurso(
   }
 
   if (status === "active") {
-    conditions.push(
-      `(company_status IS NULL OR company_status = '' OR LOWER(company_status) = 'active')`,
-    );
+    conditions.push(`company_status = 'active'`);
   }
 
   const whereSql = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const requestedStartIndex = (requestedPage - 1) * pageSize;
+
+  const countSql = `SELECT COUNT(*) AS total FROM (SELECT 1 FROM ch_psc_directory ${whereSql} LIMIT ${COUNT_CAP + 1})`;
+  const rowsSql = `SELECT
+      id, company_number, company_name, company_status, company_type, sic_codes,
+      name, kind, country_of_residence, nationality, is_non_uk,
+      dob_month, dob_year, natures_of_control, identification_summary, notified_on
+    FROM ch_psc_directory
+    ${whereSql}
+    ORDER BY notified_on DESC
+    LIMIT ? OFFSET ?`;
 
   try {
-    const countRes = await client.execute({
-      sql: `SELECT COUNT(*) AS total FROM ch_psc_directory ${whereSql}`,
-      args,
-    });
+    const [countRes, initialRowsRes] = await client.batch(
+      [
+        { sql: countSql, args },
+        { sql: rowsSql, args: [...args, pageSize, requestedStartIndex] },
+      ],
+      "read",
+    );
     const totalResults = Number(countRes.rows[0]?.total ?? 0);
     const pagination = buildPaginationMeta({
       requestedPage,
       pageSize,
       totalResults,
+      maxReachable: COUNT_CAP,
     });
 
-    const rowsRes = await client.execute({
-      sql: `SELECT
-        id, company_number, company_name, company_status, company_type, sic_codes,
-        name, kind, country_of_residence, nationality, is_non_uk,
-        dob_month, dob_year, natures_of_control, identification_summary, notified_on
-      FROM ch_psc_directory
-      ${whereSql}
-      ORDER BY is_non_uk DESC, notified_on DESC, name ASC
-      LIMIT ? OFFSET ?`,
-      args: [...args, pagination.pageSize, pagination.startIndex],
-    });
+    const rowsRes =
+      pagination.startIndex === requestedStartIndex
+        ? initialRowsRes
+        : await client.execute({
+            sql: rowsSql,
+            args: [...args, pagination.pageSize, pagination.startIndex],
+          });
 
     const people: DirectoryPersonRow[] = rowsRes.rows.map((row) => {
       const companyNumber = String(row.company_number);
