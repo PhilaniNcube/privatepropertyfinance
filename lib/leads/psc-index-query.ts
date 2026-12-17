@@ -8,7 +8,11 @@ import {
   UK_WIDE_QUERY_TOKENS,
 } from "./directors-search";
 import { normalizePersonName } from "./format";
-import { COMPANY_TYPE_OPTIONS, parseSicCodes } from "./playbooks";
+import {
+  COMPANY_TYPE_OPTIONS,
+  resolveDirectorSicCodes,
+  TARGET_INDUSTRY_SIC_CODES,
+} from "./playbooks";
 import { getTursoClient, hasPscFtsIndex } from "./psc-index-db";
 import type {
   CompanyStatusFilter,
@@ -62,7 +66,14 @@ function describeTursoSearch(params: {
     parts.push(`Residency “${params.residency.trim()}”`);
   }
   if (params.sicCodes?.length) {
-    parts.push(`SIC ${params.sicCodes.join(", ")}`);
+    const isAllTargetSics =
+      params.sicCodes.length === TARGET_INDUSTRY_SIC_CODES.length &&
+      params.sicCodes.every((code) => TARGET_INDUSTRY_SIC_CODES.includes(code));
+    parts.push(
+      isAllTargetSics
+        ? `Target property & dev SICs (${params.sicCodes.join(", ")})`
+        : `SIC ${params.sicCodes.join(", ")}`,
+    );
   }
   if (params.companyType?.trim()) {
     const label =
@@ -88,7 +99,6 @@ export async function searchPscDirectoryInTurso(
 
   const q = filters.q?.trim() ?? "";
   const residency = filters.residency?.trim() ?? "";
-  const sicCodes = parseSicCodes(filters.sicCodes);
   const companyType = filters.companyType?.trim() ?? "";
   const status: CompanyStatusFilter =
     filters.status === "all" ? "all" : "active";
@@ -98,6 +108,23 @@ export async function searchPscDirectoryInTurso(
       ? Math.floor(filters.page)
       : 1;
   const explicitNumbers = parseCompanyNumbersInput(q);
+  const isOverseasEntity = companyType === "registered-overseas-entity";
+  const bypassTargetSic = isOverseasEntity || Boolean(explicitNumbers?.length);
+  const sicResolution = resolveDirectorSicCodes(filters.sicCodes, {
+    bypass: bypassTargetSic,
+  });
+  const sicCodes = sicResolution.codes;
+
+  const sicNotices: string[] = [];
+  if (sicResolution.ignoredCodes.length > 0) {
+    sicNotices.push(
+      `Ignored non-target SIC code(s): ${sicResolution.ignoredCodes.join(", ")}. Director search is restricted to target property & development industries.`,
+    );
+  } else if (isOverseasEntity && sicResolution.skippedForBypass) {
+    sicNotices.push(
+      "SIC filtering is skipped for Registered Overseas Entities because Companies House does not assign UK SIC codes to them.",
+    );
+  }
 
   const useFts = await hasPscFtsIndex(options?.client);
 
@@ -291,6 +318,10 @@ export async function searchPscDirectoryInTurso(
     });
 
     const rate = getRateLimitStatus();
+    const notices = [
+      ...sicNotices,
+      "Queried local Turso PSC Directory (0 live API calls). Click any individual to fetch live appointed companies & registered charges from Companies House.",
+    ];
 
     return {
       ok: true,
@@ -318,8 +349,7 @@ export async function searchPscDirectoryInTurso(
         remaining: rate.remaining,
       },
       fetchedAt: now.toISOString(),
-      notice:
-        "Queried local Turso PSC Directory (0 live API calls). Click any individual to fetch live appointed companies & registered charges from Companies House.",
+      notice: notices.join(" "),
     };
   } catch (error) {
     return {

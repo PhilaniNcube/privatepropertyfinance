@@ -23,7 +23,12 @@ import {
   joinAddressParts,
   normalizePersonName,
 } from "./format";
-import { COMPANY_TYPE_OPTIONS, parseSicCodes } from "./playbooks";
+import {
+  COMPANY_TYPE_OPTIONS,
+  parseSicCodes,
+  resolveDirectorSicCodes,
+  TARGET_INDUSTRY_SIC_CODES,
+} from "./playbooks";
 import type {
   CompanyDirectoryItem,
   CompanyStatusFilter,
@@ -317,7 +322,14 @@ function describeCompanySearch(params: {
     parts.push(`Residency “${params.residency.trim()}”`);
   }
   if (params.sicCodes?.length) {
-    parts.push(`SIC ${params.sicCodes.join(", ")}`);
+    const isAllTargetSics =
+      params.sicCodes.length === TARGET_INDUSTRY_SIC_CODES.length &&
+      params.sicCodes.every((code) => TARGET_INDUSTRY_SIC_CODES.includes(code));
+    parts.push(
+      isAllTargetSics
+        ? `Target property & dev SICs (${params.sicCodes.join(", ")})`
+        : `SIC ${params.sicCodes.join(", ")}`,
+    );
   }
   if (params.companyType?.trim()) {
     const label =
@@ -1127,7 +1139,6 @@ export async function searchDirectorsByCompanies(
 ): Promise<DirectorsCompanySearchResult | DirectorsSearchError> {
   const q = filters.q?.trim() ?? "";
   const residency = filters.residency?.trim() ?? "";
-  const sicCodes = parseSicCodes(filters.sicCodes);
   const companyType = filters.companyType?.trim() ?? "";
   const status: CompanyStatusFilter =
     filters.status === "all" ? "all" : "active";
@@ -1141,13 +1152,30 @@ export async function searchDirectorsByCompanies(
   const requestedPage = safePage(filters.page);
   const scanOffset = safeScanOffset(filters.scanOffset);
   const explicitNumbers = parseCompanyNumbersInput(q);
+  const isOverseasEntity = companyType === "registered-overseas-entity";
+  const bypassTargetSic = isOverseasEntity || Boolean(explicitNumbers?.length);
+  const sicResolution = resolveDirectorSicCodes(filters.sicCodes, {
+    bypass: bypassTargetSic,
+  });
+  const sicCodes = sicResolution.codes;
+
+  const sicNotices: string[] = [];
+  if (sicResolution.ignoredCodes.length > 0) {
+    sicNotices.push(
+      `Ignored non-target SIC code(s): ${sicResolution.ignoredCodes.join(", ")}. Director search is restricted to target property & development industries.`,
+    );
+  } else if (isOverseasEntity && sicResolution.skippedForBypass) {
+    sicNotices.push(
+      "SIC filtering is skipped for Registered Overseas Entities because Companies House does not assign UK SIC codes to them.",
+    );
+  }
 
   const live = isCompaniesHouseConfigured();
 
   if (!live) {
     const allDemo = buildDemoRecords(now);
     const filtered = allDemo.filter((record) => {
-      if (explicitNumbers && !sicCodes.length && !companyType) {
+      if (explicitNumbers && !companyType) {
         return explicitNumbers.includes(record.search.companyNumber.toUpperCase());
       }
       if (
@@ -1221,6 +1249,7 @@ export async function searchDirectorsByCompanies(
         remaining: rate.remaining,
       },
       fetchedAt: now.toISOString(),
+      notice: sicNotices.length ? sicNotices.join(" ") : undefined,
     };
   }
 
@@ -1229,7 +1258,7 @@ export async function searchDirectorsByCompanies(
 
   try {
     // Path 1: Explicit company numbers when no advanced filters are set.
-    if (explicitNumbers && !sicCodes.length && !companyType) {
+    if (explicitNumbers && !companyType) {
       if (isResidencyScan) {
         const clampedScanOffset = Math.min(
           scanOffset,
@@ -1259,6 +1288,7 @@ export async function searchDirectorsByCompanies(
           stoppedForRateLimit: scanResult.stoppedForRateLimit,
         });
         const notices: string[] = [
+          ...sicNotices,
           `Scanned ${scanMeta.companiesScanned} compan${scanMeta.companiesScanned === 1 ? "y" : "ies"} (${scanMeta.scannedFrom}–${scanMeta.scannedTo} of ${explicitNumbers.length}) for residency “${residency}”.`,
         ];
         if (scanResult.stoppedForRateLimit) {
@@ -1315,7 +1345,7 @@ export async function searchDirectorsByCompanies(
       );
 
       const rateAfter = getRateLimitStatus();
-      const notices: string[] = [];
+      const notices: string[] = [...sicNotices];
       const skippedCount = items.filter(
         (item) => item.lookupStatus === "skipped_rate_limit",
       ).length;
@@ -1437,7 +1467,7 @@ export async function searchDirectorsByCompanies(
           stoppedForRateLimit: scanResult.stoppedForRateLimit,
         });
 
-        const notices: string[] = [];
+        const notices: string[] = [...sicNotices];
         if (scanMeta.companiesScanned > 0) {
           const poolLabel = usedOverseasFallback
             ? "registered overseas entities"
@@ -1542,7 +1572,7 @@ export async function searchDirectorsByCompanies(
       });
       const rateAfter = getRateLimitStatus();
 
-      const notices: string[] = [];
+      const notices: string[] = [...sicNotices];
       if (pagination.isCapped) {
         notices.push(
           `Companies House returned ${totalResults.toLocaleString("en-GB")} matches; pagination is capped at the first ${ADVANCED_SEARCH_MAX_RESULTS.toLocaleString("en-GB")} results. Narrow your filters to inspect deeper matches.`,

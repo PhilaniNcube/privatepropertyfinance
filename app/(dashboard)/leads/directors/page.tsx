@@ -12,7 +12,13 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { COMPANY_TYPE_OPTIONS } from "@/lib/leads/playbooks";
+import { parseCompanyNumbersInput } from "@/lib/leads/directors-search";
+import {
+  COMPANY_TYPE_OPTIONS,
+  DIRECTOR_SIC_OPTIONS,
+  normalizeDirectorSicSelection,
+  resolveDirectorSicCodes,
+} from "@/lib/leads/playbooks";
 import type {
   CompanyStatusFilter,
   DirectorsDataSource,
@@ -120,7 +126,8 @@ export default function DirectorsPage({
           const residency = (
             first(params.residency) || first(params.location)
           ).trim();
-          const sicCodes = first(params.sicCodes).trim();
+          const rawSicCodes = first(params.sicCodes).trim();
+          const sicCodes = normalizeDirectorSicSelection(rawSicCodes);
           const companyType = first(params.companyType).trim();
           const status = resolveCompanyStatus(first(params.status));
           const peopleStatus = resolvePeopleStatus(first(params.peopleStatus));
@@ -133,8 +140,21 @@ export default function DirectorsPage({
           const formPageSize =
             rawPageSize || (mode === "officers" ? "10" : liveConfigured ? "15" : "10");
 
+          const hasCustomAllowedSubset = Boolean(
+            sicCodes &&
+              !DIRECTOR_SIC_OPTIONS.some((option) => option.value === sicCodes),
+          );
+          const explicitCompanyNumbers = parseCompanyNumbersInput(q);
+          const bypassTargetSic =
+            companyType === "registered-overseas-entity" ||
+            Boolean(explicitCompanyNumbers?.length);
+          const ignoredSicCodes =
+            mode === "companies" && rawSicCodes && !bypassTargetSic
+              ? resolveDirectorSicCodes(rawSicCodes).ignoredCodes
+              : [];
+
           const hasCompanyCriteria = Boolean(
-            q || residency || sicCodes || companyType,
+            q || residency || rawSicCodes || companyType,
           );
           const shouldRun =
             mode === "officers"
@@ -229,7 +249,7 @@ export default function DirectorsPage({
                     <p>
                       {mode === "officers"
                         ? "Searches Companies House's global officer index by person name and returns a paginated table of matching officers. Click any individual to view all connected companies and registered charges."
-                        : "Companies House stores Persons with Significant Control (PSCs) per company rather than in a global PSC index. Filter by company name, company number(s), SIC codes, company type or person residency (e.g. UAE, Hong Kong, Non-UK) to list the matching directors and PSCs in a table — click any person to inspect all companies they are appointed to."}
+                        : "Company searches are restricted to target property & development SIC codes (41100, 41202, 68100, 68209, 68201, 68320), except Registered Overseas Entities and direct company number lookups. Filter by industry, company name, number(s), type or person residency to list matching directors and PSCs."}
                     </p>
                   </div>
 
@@ -320,16 +340,25 @@ export default function DirectorsPage({
                           htmlFor="company-sicCodes"
                           className={labelClass}
                         >
-                          SIC codes (comma separated)
+                          Industry (SIC codes)
                         </label>
-                        <input
+                        <select
                           id="company-sicCodes"
                           name="sicCodes"
-                          type="text"
                           defaultValue={sicCodes}
-                          className={inputClass}
-                          placeholder="e.g. 68100,68209"
-                        />
+                          className={selectClass}
+                        >
+                          {DIRECTOR_SIC_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                          {hasCustomAllowedSubset ? (
+                            <option value={sicCodes}>
+                              Target SICs ({sicCodes.replace(/,/g, ", ")})
+                            </option>
+                          ) : null}
+                        </select>
                       </div>
                       <div>
                         <label htmlFor="company-type" className={labelClass}>
@@ -532,6 +561,19 @@ export default function DirectorsPage({
                   key={resultsKey}
                   fallback={<DirectorsResultsSkeleton />}
                 >
+                  {ignoredSicCodes.length > 0 ? (
+                    <div className="flex items-start gap-2 border border-[#FEDF89] bg-[#FFFAEB] px-4 py-2.5 text-[11.5px] leading-relaxed text-[#93370D]">
+                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <p>
+                        Ignored non-target SIC code(s):{" "}
+                        <span className="font-mono">
+                          {ignoredSicCodes.join(", ")}
+                        </span>
+                        . Director search is restricted to target property &amp;
+                        development industries.
+                      </p>
+                    </div>
+                  ) : null}
                   <DirectorsResultsSection
                     mode={mode}
                     q={q}

@@ -52,6 +52,107 @@ export function sicLabel(code: string): string {
   return SIC_LABELS[code] ?? `SIC ${code}`;
 }
 
+export const TARGET_INDUSTRY_SIC_CODES: readonly string[] =
+  Object.keys(SIC_LABELS);
+
+const TARGET_INDUSTRY_SIC_SET = new Set<string>(TARGET_INDUSTRY_SIC_CODES);
+
+export const DIRECTOR_SIC_OPTIONS: ReadonlyArray<{
+  value: string;
+  label: string;
+}> = [
+  {
+    value: "",
+    label: `All target industries (${TARGET_INDUSTRY_SIC_CODES.join(", ")})`,
+  },
+  {
+    value: "68100,68209",
+    label: "Property SPVs & letting (68100, 68209)",
+  },
+  {
+    value: "41100,41202,68100",
+    label: "Development finance (41100, 41202, 68100)",
+  },
+  {
+    value: "41100,41202,68100,68209",
+    label: "Core property & development (41100, 41202, 68100, 68209)",
+  },
+  ...TARGET_INDUSTRY_SIC_CODES.map((code) => ({
+    value: code,
+    label: `${code} — ${SIC_LABELS[code]}`,
+  })),
+];
+
+export function resolveDirectorSicCodes(
+  raw?: string | null,
+  options?: { bypass?: boolean },
+): {
+  codes: string[];
+  ignoredCodes: string[];
+  usedDefault: boolean;
+  skippedForBypass: boolean;
+} {
+  const parsed = parseSicCodes(raw);
+  if (options?.bypass) {
+    return {
+      codes: [],
+      ignoredCodes: [],
+      usedDefault: false,
+      skippedForBypass: parsed.length > 0,
+    };
+  }
+
+  const allowed: string[] = [];
+  const ignoredCodes: string[] = [];
+  for (const code of parsed) {
+    if (TARGET_INDUSTRY_SIC_SET.has(code)) {
+      allowed.push(code);
+    } else {
+      ignoredCodes.push(code);
+    }
+  }
+
+  if (allowed.length > 0) {
+    return {
+      codes: allowed,
+      ignoredCodes,
+      usedDefault: false,
+      skippedForBypass: false,
+    };
+  }
+
+  return {
+    codes: [...TARGET_INDUSTRY_SIC_CODES],
+    ignoredCodes,
+    usedDefault: true,
+    skippedForBypass: false,
+  };
+}
+
+export function normalizeDirectorSicSelection(raw?: string | null): string {
+  const allowed = parseSicCodes(raw).filter((code) =>
+    TARGET_INDUSTRY_SIC_SET.has(code),
+  );
+  if (
+    allowed.length === 0 ||
+    allowed.length === TARGET_INDUSTRY_SIC_CODES.length
+  ) {
+    return "";
+  }
+
+  const normalizedKey = [...allowed].sort().join(",");
+  const matchedOption = DIRECTOR_SIC_OPTIONS.find((option) => {
+    if (!option.value) return false;
+    const optionKey = option.value.split(",").sort().join(",");
+    return optionKey === normalizedKey;
+  });
+  if (matchedOption) {
+    return matchedOption.value;
+  }
+
+  return allowed.join(",");
+}
+
 export const COMPANY_TYPE_OPTIONS = [
   { value: "", label: "Any company type" },
   { value: "ltd", label: "Private limited company" },
