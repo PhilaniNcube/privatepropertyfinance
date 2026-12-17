@@ -250,3 +250,74 @@ export function findMatchingOfficerForPsc(
     null
   );
 }
+
+const NATURE_OF_CONTROL_LABELS: Record<string, string> = {
+  "ownership-of-shares-25-to-50-percent": "25–50% shares",
+  "ownership-of-shares-50-to-75-percent": "50–75% shares",
+  "ownership-of-shares-75-to-100-percent": "75–100% shares",
+  "ownership-of-shares-25-to-50-percent-as-trust": "25–50% shares (trust)",
+  "ownership-of-shares-50-to-75-percent-as-trust": "50–75% shares (trust)",
+  "ownership-of-shares-75-to-100-percent-as-trust": "75–100% shares (trust)",
+  "ownership-of-shares-25-to-50-percent-as-firm": "25–50% shares (firm)",
+  "ownership-of-shares-50-to-75-percent-as-firm": "50–75% shares (firm)",
+  "ownership-of-shares-75-to-100-percent-as-firm": "75–100% shares (firm)",
+  "voting-rights-25-to-50-percent": "25–50% voting rights",
+  "voting-rights-50-to-75-percent": "50–75% voting rights",
+  "voting-rights-75-to-100-percent": "75–100% voting rights",
+  "voting-rights-25-to-50-percent-as-trust": "25–50% voting rights (trust)",
+  "voting-rights-50-to-75-percent-as-trust": "50–75% voting rights (trust)",
+  "voting-rights-75-to-100-percent-as-trust": "75–100% voting rights (trust)",
+  "voting-rights-25-to-50-percent-as-firm": "25–50% voting rights (firm)",
+  "voting-rights-50-to-75-percent-as-firm": "50–75% voting rights (firm)",
+  "voting-rights-75-to-100-percent-as-firm": "75–100% voting rights (firm)",
+  "right-to-appoint-and-remove-directors": "Appoint/remove directors",
+  "right-to-appoint-and-remove-directors-as-trust":
+    "Appoint/remove directors (trust)",
+  "right-to-appoint-and-remove-directors-as-firm":
+    "Appoint/remove directors (firm)",
+  "significant-influence-or-control": "Significant influence or control",
+  "significant-influence-or-control-as-trust":
+    "Significant influence or control (trust)",
+  "significant-influence-or-control-as-firm":
+    "Significant influence or control (firm)",
+  "right-to-share-surplus-assets-25-to-50-percent": "25–50% surplus assets",
+  "right-to-share-surplus-assets-50-to-75-percent": "50–75% surplus assets",
+  "right-to-share-surplus-assets-75-to-100-percent": "75–100% surplus assets",
+};
+
+export function formatNatureOfControl(code: string): string {
+  const mapped = NATURE_OF_CONTROL_LABELS[code];
+  if (mapped) return mapped;
+  const spaced = code.replace(/-/g, " ").trim();
+  if (!spaced) return code;
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+const PSC_KIND_LABELS: Record<string, string> = {
+  "individual-person-with-significant-control": "Individual PSC",
+  "individual-beneficial-owner": "Individual beneficial owner",
+  "corporate-entity-person-with-significant-control": "Corporate PSC",
+  "corporate-entity-beneficial-owner": "Corporate beneficial owner",
+  "legal-person-person-with-significant-control": "Legal person PSC",
+  "legal-person-beneficial-owner": "Legal person beneficial owner",
+  "super-secure-person-with-significant-control": "Protected PSC",
+  "super-secure-beneficial-owner": "Protected beneficial owner",
+};
+
+export function formatPscKind(kind?: string | null): string {
+  if (!kind) return "PSC";
+  return PSC_KIND_LABELS[kind] ?? titleCaseCode(kind);
+}
+
+export function formatMonthYear(
+  dob?: { month?: number; year?: number } | null,
+): string | null {
+  if (!dob?.year) return null;
+  if (!dob.month) return String(dob.year);
+  const date = new Date(Date.UTC(dob.year, dob.month - 1, 1));
+  return new Intl.DateTimeFormat("en-GB", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}

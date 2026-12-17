@@ -44,6 +44,8 @@ export type OfficerSummary = {
   name: string;
   role: string;
   appointedOn?: string | null;
+  resignedOn?: string | null;
+  dateOfBirth?: { month?: number; year?: number } | null;
   nationality?: string | null;
   countryOfResidence?: string | null;
   occupation?: string | null;
@@ -58,6 +60,8 @@ export type PscSummary = {
   kind?: string | null;
   countryOfResidence?: string | null;
   nationality?: string | null;
+  dateOfBirth?: { month?: number; year?: number } | null;
+  identificationSummary?: string | null;
   isNonUk: boolean;
   naturesOfControl?: string[];
   notifiedOn?: string | null;
@@ -326,3 +330,157 @@ export type CompanyChargesLookupResponse =
       error: string;
       status?: number;
     };
+
+export type DirectorsSearchMode = "companies" | "officers";
+export type CompanyStatusFilter = "active" | "all";
+export type PeopleStatusFilter = "active" | "all";
+export type PeopleViewFilter = "all" | "officers" | "pscs";
+
+export type PaginationMeta = {
+  page: number;
+  pageSize: number;
+  totalResults: number;
+  reachableResults: number;
+  totalPages: number;
+  startIndex: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+  isCapped: boolean;
+};
+
+export type CompanyDirectoryItem = {
+  companyNumber: string;
+  companyName: string;
+  companyStatus?: string | null;
+  companyType?: string | null;
+  incorporatedAt?: string | null;
+  registeredOffice?: string | null;
+  sicCodes: string[];
+  officers: OfficerSummary[];
+  officersTotalCount: number;
+  activeOfficersCount: number;
+  resignedOfficersCount: number;
+  pscs: PscSummary[];
+  pscsTotalCount: number;
+  activePscsCount: number;
+  ceasedPscsCount: number;
+  nonUkResidency: boolean;
+  nonUkCountries: string[];
+  lookupStatus: "loaded" | "not_found" | "skipped_rate_limit" | "error";
+  lookupError?: string | null;
+  isDemo: boolean;
+};
+
+export type OfficerDirectoryItem = {
+  officerId: string | null;
+  name: string;
+  appointmentCount?: number | null;
+  dateOfBirth?: { month?: number; year?: number } | null;
+  addressSnippet?: string | null;
+  description?: string | null;
+  appointmentsUrl?: string | null;
+  demoCompanies?: Array<{
+    companyNumber: string;
+    companyName: string;
+    role: string;
+  }>;
+  isDemo: boolean;
+};
+
+export type DirectoryPersonCompanyMatch = {
+  companyNumber: string;
+  companyName: string;
+  companyStatus?: string | null;
+  companyType?: string | null;
+  roles: string[];
+  isPsc: boolean;
+  pscKind?: string | null;
+  naturesOfControl: string[];
+  appointedOn?: string | null;
+  resignedOn?: string | null;
+  notifiedOn?: string | null;
+  ceasedOn?: string | null;
+  active: boolean;
+};
+
+export type DirectoryPersonRow = {
+  key: string;
+  officerId: string | null;
+  name: string;
+  isOfficer: boolean;
+  isPsc: boolean;
+  active: boolean;
+  roles: string[];
+  pscKind?: string | null;
+  naturesOfControl: string[];
+  occupation?: string | null;
+  dateOfBirth?: { month?: number; year?: number } | null;
+  identificationSummary?: string | null;
+  countryOfResidence?: string | null;
+  nationality?: string | null;
+  isNonUk: boolean;
+  appointmentCount?: number | null;
+  earliestDate?: string | null;
+  latestDate?: string | null;
+  companies: DirectoryPersonCompanyMatch[];
+  primaryCompanyNumber: string;
+  primaryCompanyName: string;
+  isDemo: boolean;
+};
+
+export type DirectorsCompanySearchResult = {
+  ok: true;
+  mode: "live" | "demo";
+  searchMode: "companies";
+  queryKind: "company-numbers" | "advanced" | "company-search" | "demo";
+  queryDescription: string;
+  items: CompanyDirectoryItem[];
+  people: DirectoryPersonRow[];
+  paginationUnit: "individuals" | "companies";
+  failedCompanies: Array<{
+    companyNumber: string;
+    companyName: string;
+    reason: string;
+  }>;
+  pagination: PaginationMeta;
+  requestsUsed: number;
+  rateLimit: {
+    limit: number;
+    windowSeconds: number;
+    used: number;
+    remaining: number;
+  };
+  fetchedAt: string;
+  notice?: string;
+};
+
+export type DirectorsOfficerSearchResult = {
+  ok: true;
+  mode: "live" | "demo";
+  searchMode: "officers";
+  queryDescription: string;
+  items: OfficerDirectoryItem[];
+  pagination: PaginationMeta;
+  requestsUsed: number;
+  rateLimit: {
+    limit: number;
+    windowSeconds: number;
+    used: number;
+    remaining: number;
+  };
+  fetchedAt: string;
+  notice?: string;
+};
+
+export type DirectorsSearchError = {
+  ok: false;
+  mode: "live" | "demo";
+  error: string;
+  detail?: string;
+  status?: number;
+};
+
+export type DirectorsSearchResponse =
+  | DirectorsCompanySearchResult
+  | DirectorsOfficerSearchResult
+  | DirectorsSearchError;

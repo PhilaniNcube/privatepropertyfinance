@@ -17,6 +17,7 @@ The dashboard uses the existing Payload `users` collection. Sign in at `/leads-s
 | --- | --- |
 | `/leads` | Overview: KPIs, four playbook cards, priority leads, charge exit watchlist |
 | `/leads/discover` | Search workbench: playbook tabs, custom advanced search, qualified results with score breakdowns, save / copy outreach brief |
+| `/leads/directors` | Directors & PSCs directory: paginated search across companies or officer names with interactive portfolio & charges inspection |
 | `/leads/pipeline` | Saved leads board by stage with search/finance-line/priority filters |
 | `/leads/pipeline/[id]` | Lead detail: score explanation, signals, officers/PSCs, charges/maturity, notes timeline, stage updates, outreach brief, compliance |
 | `/leads/settings` | API connection/rate budget, editable bridging lender watchlist & term assumptions, suppression list, compliance checklist, production roadmap |

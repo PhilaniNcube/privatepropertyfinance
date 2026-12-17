@@ -3,6 +3,7 @@ import type {
   AdvancedSearchResponse,
   ChargesResponse,
   CompanyProfile,
+  CompanySearchResponse,
   OfficerAppointmentsResponse,
   OfficerSearchResponse,
   OfficersResponse,
@@ -148,9 +149,11 @@ async function companiesHouseGet<T>(
         ? "Companies House rejected the API key."
         : response.status === 429
           ? "Companies House rate limit reached."
-          : response.status === 404
-            ? "Companies House record not found."
-            : `Companies House returned HTTP ${response.status}.`;
+          : response.status === 416
+            ? "Requested page is beyond Companies House's search pagination limit. Narrow your search criteria."
+            : response.status === 404
+              ? "Companies House record not found."
+              : `Companies House returned HTTP ${response.status}.`;
 
     throw new CompaniesHouseError(
       apiMessage ? `${statusMessage} ${apiMessage}` : statusMessage,
@@ -196,6 +199,28 @@ export async function advancedSearchCompanies(
   return result ?? { items: [], total_results: 0 };
 }
 
+export async function searchCompanies(params: {
+  q: string;
+  items_per_page?: number;
+  start_index?: number;
+  restrictions?: string;
+}): Promise<CompanySearchResponse> {
+  const trimmed = params.q.trim();
+  if (!trimmed) {
+    return { items: [], total_results: 0 };
+  }
+  const query = buildQuery({
+    q: trimmed,
+    items_per_page: params.items_per_page,
+    start_index: params.start_index,
+    restrictions: params.restrictions,
+  });
+  const result = await companiesHouseGet<CompanySearchResponse>(
+    `/search/companies${query}`,
+  );
+  return result ?? { items: [], total_results: 0 };
+}
+
 export async function getCompanyProfile(
   companyNumber: string,
 ): Promise<CompanyProfile | null> {
@@ -208,10 +233,12 @@ export async function getCompanyProfile(
 export async function getCompanyOfficers(
   companyNumber: string,
   itemsPerPage = 35,
+  startIndex?: number,
 ): Promise<OfficersResponse | null> {
   return companiesHouseGet<OfficersResponse>(
     `/company/${encodeURIComponent(companyNumber)}/officers${buildQuery({
       items_per_page: itemsPerPage,
+      start_index: startIndex,
     })}`,
     { allowNotFound: true },
   );
@@ -220,10 +247,11 @@ export async function getCompanyOfficers(
 export async function getCompanyPSCs(
   companyNumber: string,
   itemsPerPage = 25,
+  startIndex?: number,
 ): Promise<PscsResponse | null> {
   return companiesHouseGet<PscsResponse>(
     `/company/${encodeURIComponent(companyNumber)}/persons-with-significant-control${buildQuery(
-      { items_per_page: itemsPerPage },
+      { items_per_page: itemsPerPage, start_index: startIndex },
     )}`,
     { allowNotFound: true },
   );
@@ -244,6 +272,7 @@ export async function getCompanyCharges(
 export async function searchOfficers(
   query: string,
   itemsPerPage = 10,
+  startIndex?: number,
 ): Promise<OfficerSearchResponse> {
   const trimmed = query.trim();
   if (!trimmed) {
@@ -253,6 +282,7 @@ export async function searchOfficers(
     `/search/officers${buildQuery({
       q: trimmed,
       items_per_page: itemsPerPage,
+      start_index: startIndex,
     })}`,
   );
   return result ?? { items: [], total_results: 0 };

@@ -10,6 +10,7 @@ import {
   LogOut,
   Radar,
   Settings2,
+  Users,
   Workflow,
 } from "lucide-react";
 import { LogoMark } from "@/components/site/logo";
@@ -33,6 +34,11 @@ const NAV_ITEMS: NavItem[] = [
     href: "/leads/discover",
     label: "Discover",
     icon: <Radar className="h-[17px] w-[17px]" aria-hidden="true" />,
+  },
+  {
+    href: "/leads/directors",
+    label: "Directors & PSCs",
+    icon: <Users className="h-[17px] w-[17px]" aria-hidden="true" />,
   },
   {
     href: "/leads/pipeline",

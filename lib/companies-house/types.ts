@@ -38,10 +38,35 @@ export type AdvancedSearchCompanyItem = {
 
 export type AdvancedSearchResponse = {
   items?: AdvancedSearchCompanyItem[];
+  hits?: number;
   total_results?: number;
   start_index?: number;
   page_number?: number;
   items_per_page?: number;
+};
+
+export type CompanySearchItem = {
+  title?: string;
+  company_name?: string;
+  company_number?: string;
+  company_status?: string;
+  company_type?: string;
+  date_of_creation?: string;
+  date_of_cessation?: string;
+  address_snippet?: string;
+  address?: CompaniesHouseAddress;
+  description?: string;
+  links?: {
+    self?: string;
+  };
+};
+
+export type CompanySearchResponse = {
+  items?: CompanySearchItem[];
+  total_results?: number;
+  start_index?: number;
+  items_per_page?: number;
+  kind?: string;
 };
 
 export type CompanyProfile = {
@@ -83,6 +108,10 @@ export type OfficerItem = {
   nationality?: string;
   country_of_residence?: string;
   occupation?: string;
+  date_of_birth?: {
+    month?: number;
+    year?: number;
+  };
   address?: CompaniesHouseAddress;
   links?: {
     officer?: {
@@ -96,6 +125,8 @@ export type OfficersResponse = {
   total_results?: number;
   active_count?: number;
   resigned_count?: number;
+  start_index?: number;
+  items_per_page?: number;
 };
 
 export type PscItem = {
@@ -106,6 +137,10 @@ export type PscItem = {
   ceased_on?: string;
   country_of_residence?: string;
   nationality?: string;
+  date_of_birth?: {
+    month?: number;
+    year?: number;
+  };
   address?: CompaniesHouseAddress;
   identification?: {
     country_registered?: string;
@@ -125,6 +160,8 @@ export type PscsResponse = {
   total_results?: number;
   active_count?: number;
   ceased_count?: number;
+  start_index?: number;
+  items_per_page?: number;
 };
 
 export type ChargeSecuredDetail = {
