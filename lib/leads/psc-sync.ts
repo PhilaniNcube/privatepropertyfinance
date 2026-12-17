@@ -21,6 +21,8 @@ export type PscSyncOptions = {
   scope?: PscSyncScope;
   maxCompanyParts?: number;
   maxPscParts?: number;
+  startPscPart?: number;
+  uploadConcurrency?: number;
   dryRun?: boolean;
   client?: Client;
   onProgress?: (message: string) => void;
@@ -43,8 +45,14 @@ const CH_DOWNLOAD_BASE = "https://download.companieshouse.gov.uk";
 const COMPANY_OUTPUT_PAGE = `${CH_DOWNLOAD_BASE}/en_output.html`;
 const PSC_DATA_PAGE = `${CH_DOWNLOAD_BASE}/en_pscdata.html`;
 
-const TURSO_UPSERT_ROWS_PER_STMT = 40;
-const TURSO_STMTS_PER_BATCH = 10;
+const TURSO_UPSERT_ROWS_PER_STMT = 45;
+const TURSO_STMTS_PER_BATCH = 35;
+const TURSO_BATCH_TARGET_ROWS =
+  TURSO_UPSERT_ROWS_PER_STMT * TURSO_STMTS_PER_BATCH;
+const DEFAULT_TURSO_UPLOAD_CONCURRENCY = 3;
+const RAW_PSC_CHUNK_SIZE = 4000;
+const STAGING_COMPANY_BATCH_SIZE = 5000;
+const REMOTE_HASH_PAGE_SIZE = 25000;
 const LOOKUP_BATCH_SIZE = 400;
 
 class RetryableHttpError extends Error {
@@ -86,11 +94,17 @@ function isRetryableError(error: unknown): boolean {
     text.includes("econnrefused") ||
     text.includes("enotfound") ||
     text.includes("eai_again") ||
+    text.includes("econnaborted") ||
     text.includes("und_err_") ||
     text.includes("fetch failed") ||
     text.includes("terminated") ||
     text.includes("socket") ||
-    text.includes("premature close")
+    text.includes("premature close") ||
+    text.includes("timeout") ||
+    text.includes("connect timeout") ||
+    text.includes("sqlite_busy") ||
+    text.includes("database is locked") ||
+    text.includes("database table is locked")
   );
 }
 
@@ -506,6 +520,7 @@ async function upsertTursoPscBatch(
   tursoClient: Client,
   rows: PscDirectoryRecord[],
   runId: string,
+  log?: (message: string) => void,
 ): Promise<void> {
   if (rows.length === 0) return;
 
@@ -595,9 +610,30 @@ async function upsertTursoPscBatch(
     await withRetry(
       `Turso batch upsert (${batchSlice.length} rows)`,
       () => tursoClient.batch(statements, "write"),
-      { maxAttempts: 4, baseDelayMs: 1500 },
+      {
+        maxAttempts: 6,
+        baseDelayMs: 2000,
+        onRetry: log
+          ? (attempt, maxAttempts, error, delayMs) => {
+              log(
+                `[Retry ${attempt}/${maxAttempts - 1}] Turso batch upsert (${batchSlice.length} rows) failed (${collectErrorText(error)}); retrying in ${delayMs}ms...`,
+              );
+            }
+          : undefined,
+      },
     );
   }
+}
+
+function clampUploadConcurrency(value?: number): number {
+  const envVal = Number(process.env.PSC_UPLOAD_CONCURRENCY);
+  const raw =
+    value != null && Number.isFinite(value)
+      ? value
+      : Number.isFinite(envVal) && envVal > 0
+        ? envVal
+        : DEFAULT_TURSO_UPLOAD_CONCURRENCY;
+  return Math.max(1, Math.min(6, Math.floor(raw)));
 }
 
 export async function runFullPscSync(
@@ -626,6 +662,10 @@ export async function runFullPscSync(
   const stagingPath = path.join(tempDir, "staging.db");
   const stagingClient = createClient({ url: `file:${stagingPath}` });
 
+  const uploadConcurrency = clampUploadConcurrency(options.uploadConcurrency);
+  const syncStartMs = Date.now();
+  let lastUploadLogCount = 0;
+
   let snapshotDate: string | null = null;
   let companiesLoaded = 0;
   let pscsScanned = 0;
@@ -633,6 +673,70 @@ export async function runFullPscSync(
   let rowsUpserted = 0;
   let rowsUnchanged = 0;
   let rowsPruned = 0;
+
+  const pendingUpserts: PscDirectoryRecord[] = [];
+  const inFlightUploads = new Set<Promise<void>>();
+  let firstUploadError: unknown = null;
+
+  const dispatchUpsertBatch = async (batch: PscDirectoryRecord[]) => {
+    if (batch.length === 0) return;
+    if (firstUploadError) throw firstUploadError;
+
+    while (inFlightUploads.size >= uploadConcurrency) {
+      await Promise.race(inFlightUploads);
+      if (firstUploadError) throw firstUploadError;
+    }
+
+    const promise = (async () => {
+      try {
+        if (!dryRun) {
+          await upsertTursoPscBatch(tursoClient, batch, runId, log);
+        }
+        rowsUpserted += batch.length;
+        if (rowsUpserted - lastUploadLogCount >= 10000) {
+          lastUploadLogCount = rowsUpserted;
+          const elapsedSec = Math.max(1, (Date.now() - syncStartMs) / 1000);
+          const rate = Math.round(rowsUpserted / elapsedSec);
+          log(
+            `Upload progress: ${rowsUpserted.toLocaleString("en-GB")} rows committed in ${Math.round(elapsedSec)}s (~${rate.toLocaleString("en-GB")} rows/s).`,
+          );
+        }
+      } catch (err) {
+        if (!firstUploadError) {
+          firstUploadError = err;
+        }
+      }
+    })();
+
+    inFlightUploads.add(promise);
+    void promise.finally(() => {
+      inFlightUploads.delete(promise);
+    });
+  };
+
+  const enqueueUpserts = async (rows: PscDirectoryRecord[]) => {
+    if (firstUploadError) throw firstUploadError;
+    for (const row of rows) {
+      pendingUpserts.push(row);
+    }
+    while (pendingUpserts.length >= TURSO_BATCH_TARGET_ROWS) {
+      const batch = pendingUpserts.splice(0, TURSO_BATCH_TARGET_ROWS);
+      await dispatchUpsertBatch(batch);
+    }
+  };
+
+  const flushUpserts = async () => {
+    while (pendingUpserts.length > 0 && !firstUploadError) {
+      const batch = pendingUpserts.splice(0, TURSO_BATCH_TARGET_ROWS);
+      await dispatchUpsertBatch(batch);
+    }
+    if (inFlightUploads.size > 0) {
+      await Promise.all(Array.from(inFlightUploads));
+    }
+    if (firstUploadError) {
+      throw firstUploadError;
+    }
+  };
 
   try {
     await stagingClient.execute(`PRAGMA journal_mode = OFF`);
@@ -663,7 +767,7 @@ export async function runFullPscSync(
         "Turso hash pagination read",
         () =>
           tursoClient.execute({
-            sql: `SELECT id, row_hash FROM ch_psc_directory WHERE id > ? ORDER BY id ASC LIMIT 10000`,
+            sql: `SELECT id, row_hash FROM ch_psc_directory WHERE id > ? ORDER BY id ASC LIMIT ${REMOTE_HASH_PAGE_SIZE}`,
             args: [lastId],
           }),
         { maxAttempts: 4, baseDelayMs: 1500 },
@@ -687,7 +791,7 @@ export async function runFullPscSync(
 
       existingTotal += pageRes.rows.length;
       lastId = String(pageRes.rows[pageRes.rows.length - 1].id);
-      if (pageRes.rows.length < 10000) break;
+      if (pageRes.rows.length < REMOTE_HASH_PAGE_SIZE) break;
     }
     log(`Loaded ${existingTotal.toLocaleString("en-GB")} existing Turso hashes.`);
 
@@ -698,12 +802,22 @@ export async function runFullPscSync(
     const companyUrls = options.maxCompanyParts
       ? discovered.companyUrls.slice(0, options.maxCompanyParts)
       : discovered.companyUrls;
+    const totalPscParts = discovered.pscUrls.length;
+    const startPartIndex =
+      options.startPscPart &&
+      Number.isFinite(options.startPscPart) &&
+      options.startPscPart > 1
+        ? Math.min(Math.floor(options.startPscPart) - 1, totalPscParts)
+        : 0;
+    const slicedPscUrls = discovered.pscUrls.slice(startPartIndex);
     const pscUrls = options.maxPscParts
-      ? discovered.pscUrls.slice(0, options.maxPscParts)
-      : discovered.pscUrls;
+      ? slicedPscUrls.slice(0, options.maxPscParts)
+      : slicedPscUrls;
+    const isPartialPscRun =
+      Boolean(options.maxPscParts) || startPartIndex > 0;
 
     log(
-      `Snapshot date ${snapshotDate ?? "unknown"}: ${companyUrls.length} company part(s), ${pscUrls.length} PSC part(s).`,
+      `Snapshot date ${snapshotDate ?? "unknown"}: ${companyUrls.length} company part(s), ${pscUrls.length} PSC part(s) (starting at PSC part ${startPartIndex + 1}/${totalPscParts}, concurrency=${uploadConcurrency}, batch=${TURSO_BATCH_TARGET_ROWS} rows).`,
     );
 
     // 3. Download and stream Basic Company Data CSVs into local staging SQLite.
@@ -767,7 +881,7 @@ export async function runFullPscSync(
             isPropertySic: isProp,
           });
 
-          if (batch.length >= 2000) {
+          if (batch.length >= STAGING_COMPANY_BATCH_SIZE) {
             await flushStagingCompanies(stagingClient, batch);
             companiesLoaded += batch.length;
             batch = [];
@@ -931,16 +1045,14 @@ export async function runFullPscSync(
       }
 
       if (toUpsert.length > 0) {
-        if (!dryRun) {
-          await upsertTursoPscBatch(tursoClient, toUpsert, runId);
-        }
-        rowsUpserted += toUpsert.length;
+        await enqueueUpserts(toUpsert);
       }
     };
 
     for (let idx = 0; idx < pscUrls.length; idx += 1) {
       const url = pscUrls[idx];
-      log(`Downloading & streaming PSC part ${idx + 1}/${pscUrls.length}: ${url}`);
+      const partNumber = startPartIndex + idx + 1;
+      log(`Downloading & streaming PSC part ${partNumber}/${totalPscParts}: ${url}`);
       let rawBuffer: RawSnapshotPsc[] = [];
 
       try {
@@ -968,7 +1080,7 @@ export async function runFullPscSync(
           }
 
           rawBuffer.push(parsed);
-          if (rawBuffer.length >= 1000) {
+          if (rawBuffer.length >= RAW_PSC_CHUNK_SIZE) {
             await processPscChunk(rawBuffer);
             rawBuffer = [];
           }
@@ -977,17 +1089,21 @@ export async function runFullPscSync(
         if (rawBuffer.length > 0) {
           await processPscChunk(rawBuffer);
         }
+        await flushUpserts();
       } finally {
         await fs.unlink(partZipPath).catch(() => {});
       }
 
+      const elapsedSec = Math.max(1, Math.round((Date.now() - syncStartMs) / 1000));
       log(
-        `PSC part ${idx + 1} complete: scanned=${pscsScanned.toLocaleString("en-GB")}, matched=${pscsMatched.toLocaleString("en-GB")}, upserted=${rowsUpserted.toLocaleString("en-GB")}, unchanged=${rowsUnchanged.toLocaleString("en-GB")}.`,
+        `PSC part ${partNumber}/${totalPscParts} complete (${elapsedSec}s elapsed): scanned=${pscsScanned.toLocaleString("en-GB")}, matched=${pscsMatched.toLocaleString("en-GB")}, upserted=${rowsUpserted.toLocaleString("en-GB")}, unchanged=${rowsUnchanged.toLocaleString("en-GB")}.`,
       );
     }
 
-    // 5. Prune stale rows unless this was a partial (--max-psc-parts) or dry-run sync.
-    if (!options.maxPscParts && !dryRun) {
+    await flushUpserts();
+
+    // 5. Prune stale rows unless this was a partial (--max-psc-parts / --start-psc-part) or dry-run sync.
+    if (!isPartialPscRun && !dryRun) {
       log("Pruning ceased/removed PSC rows from Turso...");
       while (true) {
         const staleRes = await stagingClient.execute(
@@ -1056,6 +1172,9 @@ export async function runFullPscSync(
       dryRun,
     };
   } catch (error) {
+    if (inFlightUploads.size > 0) {
+      await Promise.allSettled(Array.from(inFlightUploads));
+    }
     const message = error instanceof Error ? error.message : String(error);
     if (!dryRun) {
       try {

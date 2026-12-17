@@ -1,7 +1,11 @@
 import dotenv from "dotenv";
+import dns from "node:dns";
 import path from "node:path";
 import { closeTursoClient } from "../lib/leads/psc-index-db";
 import { runFullPscSync, type PscSyncScope } from "../lib/leads/psc-sync";
+
+// Avoid 10s Windows IPv6 connect timeouts against *.turso.io endpoints.
+dns.setDefaultResultOrder("ipv4first");
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
@@ -10,11 +14,15 @@ function parseArgs(argv: string[]): {
   scope?: PscSyncScope;
   maxCompanyParts?: number;
   maxPscParts?: number;
+  startPscPart?: number;
+  uploadConcurrency?: number;
   dryRun: boolean;
 } {
   let scope: PscSyncScope | undefined;
   let maxCompanyParts: number | undefined;
   let maxPscParts: number | undefined;
+  let startPscPart: number | undefined;
+  let uploadConcurrency: number | undefined;
   let dryRun = false;
 
   for (const arg of argv) {
@@ -29,12 +37,27 @@ function parseArgs(argv: string[]): {
     } else if (arg.startsWith("--max-psc-parts=")) {
       const num = Number(arg.slice("--max-psc-parts=".length));
       if (Number.isFinite(num) && num > 0) maxPscParts = Math.floor(num);
+    } else if (arg.startsWith("--start-psc-part=")) {
+      const num = Number(arg.slice("--start-psc-part=".length));
+      if (Number.isFinite(num) && num > 0) startPscPart = Math.floor(num);
+    } else if (arg.startsWith("--concurrency=")) {
+      const num = Number(arg.slice("--concurrency=".length));
+      if (Number.isFinite(num) && num > 0) {
+        uploadConcurrency = Math.floor(num);
+      }
     } else if (arg === "--dry-run") {
       dryRun = true;
     }
   }
 
-  return { scope, maxCompanyParts, maxPscParts, dryRun };
+  return {
+    scope,
+    maxCompanyParts,
+    maxPscParts,
+    startPscPart,
+    uploadConcurrency,
+    dryRun,
+  };
 }
 
 async function main() {
