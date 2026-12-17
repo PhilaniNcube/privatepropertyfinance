@@ -180,11 +180,18 @@ function buildQuery(params: Record<string, string | number | undefined>): string
 export async function advancedSearchCompanies(
   params: AdvancedSearchParams,
 ): Promise<AdvancedSearchResponse> {
+  const companyType = params.company_type?.trim();
+  const companyStatus = params.company_status?.trim();
+  const isOverseasEntity = companyType === "registered-overseas-entity";
+  const wantsActiveOverseas =
+    isOverseasEntity &&
+    (companyStatus === "active" || companyStatus === "registered");
+
   const query = buildQuery({
-    company_name: params.company_name,
+    company_name_includes: params.company_name_includes ?? params.company_name,
     company_number: params.company_number,
-    company_status: params.company_status,
-    company_type: params.company_type,
+    company_status: wantsActiveOverseas ? undefined : companyStatus,
+    company_type: companyType,
     sic_codes: params.sic_codes,
     location: params.location,
     incorporated_from: params.incorporated_from,
@@ -195,8 +202,24 @@ export async function advancedSearchCompanies(
 
   const result = await companiesHouseGet<AdvancedSearchResponse>(
     `/advanced-search/companies${query}`,
+    { allowNotFound: true },
   );
-  return result ?? { items: [], total_results: 0 };
+  if (!result) {
+    return { items: [], hits: 0, total_results: 0 };
+  }
+
+  if (wantsActiveOverseas && result.items?.length) {
+    const filteredItems = result.items.filter((item) => {
+      const status = (item.company_status ?? "").toLowerCase();
+      return !["removed", "dissolved", "closed"].includes(status);
+    });
+    return {
+      ...result,
+      items: filteredItems,
+    };
+  }
+
+  return result;
 }
 
 export async function searchCompanies(params: {

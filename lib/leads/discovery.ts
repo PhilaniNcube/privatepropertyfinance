@@ -113,7 +113,8 @@ function addressToString(
 
 function describeParams(params: AdvancedSearchParams): string {
   const pieces: string[] = [];
-  if (params.company_name) pieces.push(`Name contains “${params.company_name}”`);
+  const companyName = params.company_name_includes ?? params.company_name;
+  if (companyName) pieces.push(`Name contains “${companyName}”`);
   if (params.company_type) {
     const type = COMPANY_TYPE_OPTIONS.find(
       (option) => option.value === params.company_type,
@@ -128,7 +129,11 @@ function describeParams(params: AdvancedSearchParams): string {
   if (params.incorporated_to) {
     pieces.push(`Incorporated to ${params.incorporated_to}`);
   }
-  pieces.push("Active companies");
+  pieces.push(
+    params.company_type === "registered-overseas-entity"
+      ? "Registered entities"
+      : "Active companies",
+  );
   return pieces.join(" · ");
 }
 
@@ -644,7 +649,7 @@ export async function discoverLeads(
       searchResults.push({
         plan: planned,
         items,
-        total: response.total_results ?? items.length,
+        total: response.hits ?? response.total_results ?? items.length,
       });
     }
 

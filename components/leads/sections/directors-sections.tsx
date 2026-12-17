@@ -59,42 +59,11 @@ export async function DirectorsIndexBanner({
   await requireLeadUser();
   const indexStatus = await getPscIndexStatus();
 
-  if (indexStatus.hasRows) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-3 border border-[#ABEFC6] bg-[#ECFDF3] px-4 py-2.5 text-[12px] text-[#067647] sm:px-5">
-        <p className="leading-relaxed">
-          <span className="font-semibold">Turso PSC Directory ready:</span>{" "}
-          {indexStatus.totalPscs > 0
-            ? `${indexStatus.totalPscs.toLocaleString("en-GB")} active PSCs indexed (${indexStatus.nonUkPscs.toLocaleString("en-GB")} non-UK across all sectors · ${indexStatus.ukPscs.toLocaleString("en-GB")} UK property/development SIC)`
-            : "Active non-UK and UK property/development PSCs indexed for instant SQL search"}
-          {indexStatus.latestRun?.completedAt
-            ? ` · updated ${formatDateTimeUk(indexStatus.latestRun.completedAt)}`
-            : ""}
-          .
-        </p>
-        <Link
-          href="/leads/settings"
-          className="shrink-0 text-xs font-semibold underline decoration-current/40 underline-offset-4 hover:decoration-current"
-        >
-          Sync details
-        </Link>
-      </div>
-    );
-  }
+
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border border-[#FEDF89] bg-[#FFFAEB] px-4 py-2.5 text-[12px] text-[#93370D] sm:px-5">
-      <p className="leading-relaxed">
-        <span className="font-semibold">
-          Turso PSC Directory not populated yet.
-        </span>{" "}
-        Searches currently query the live Companies House API directly. Run{" "}
-        <code className="rounded bg-white/60 px-1 py-0.5 text-[11px]">
-          pnpm sync:psc
-        </code>{" "}
-        or the weekly GitHub Action to enable instant multi-filter searches
-        across all non-UK and UK property/development PSCs.
-      </p>
+
       <Link
         href="/leads/settings"
         className="shrink-0 text-xs font-semibold underline decoration-current/40 underline-offset-4 hover:decoration-current"
@@ -171,32 +140,32 @@ export async function DirectorsResultsSection({
   const result =
     mode === "officers"
       ? await searchDirectorsByOfficerName({
+        q,
+        page,
+        pageSize,
+      })
+      : useTursoIndex
+        ? await searchPscDirectoryInTurso({
           q,
+          residency,
+          sicCodes,
+          companyType,
+          status,
           page,
           pageSize,
         })
-      : useTursoIndex
-        ? await searchPscDirectoryInTurso({
-            q,
-            residency,
-            sicCodes,
-            companyType,
-            status,
-            page,
-            pageSize,
-          })
         : await searchDirectorsByCompanies({
-            q,
-            residency,
-            sicCodes,
-            companyType,
-            status,
-            peopleStatus,
-            peopleView,
-            page,
-            pageSize,
-            scanOffset,
-          });
+          q,
+          residency,
+          sicCodes,
+          companyType,
+          status,
+          peopleStatus,
+          peopleView,
+          page,
+          pageSize,
+          scanOffset,
+        });
 
   if (!result.ok) {
     return (
@@ -236,12 +205,12 @@ export async function DirectorsResultsSection({
   const companyNumbersForSaveLookup =
     result.searchMode === "companies"
       ? Array.from(
-          new Set(
-            result.people.flatMap((person) =>
-              person.companies.map((company) => company.companyNumber),
-            ),
+        new Set(
+          result.people.flatMap((person) =>
+            person.companies.map((company) => company.companyNumber),
           ),
-        )
+        ),
+      )
       : [];
 
   const savedIdByNumber = companyNumbersForSaveLookup.length
@@ -254,28 +223,28 @@ export async function DirectorsResultsSection({
   const paginationQueryParams: Record<string, string | undefined> =
     mode === "officers"
       ? {
-          mode: "officers",
-          q: q || undefined,
-          pageSize: String(pageSize),
-        }
+        mode: "officers",
+        q: q || undefined,
+        pageSize: String(pageSize),
+      }
       : {
-          mode: "companies",
-          source: source !== "auto" ? source : undefined,
-          q: q || undefined,
-          residency: residency || undefined,
-          sicCodes: sicCodes || undefined,
-          companyType: companyType || undefined,
-          status,
-          peopleStatus,
-          peopleView,
-          pageSize: String(pageSize),
-          run: runRequested ? "1" : undefined,
-        };
+        mode: "companies",
+        source: source !== "auto" ? source : undefined,
+        q: q || undefined,
+        residency: residency || undefined,
+        sicCodes: sicCodes || undefined,
+        companyType: companyType || undefined,
+        status,
+        peopleStatus,
+        peopleView,
+        pageSize: String(pageSize),
+        run: runRequested ? "1" : undefined,
+      };
 
   const companyBatchSummaryPrefix =
     result.searchMode === "companies" &&
-    result.paginationUnit === "companies" &&
-    result.pagination.totalResults > 0
+      result.paginationUnit === "companies" &&
+      result.pagination.totalResults > 0
       ? `${result.people.length} individual${result.people.length === 1 ? "" : "s"} from companies ${(result.pagination.startIndex + 1).toLocaleString("en-GB")}–${Math.min(result.pagination.startIndex + result.pagination.pageSize, result.pagination.reachableResults).toLocaleString("en-GB")} of ${result.pagination.totalResults.toLocaleString("en-GB")}`
       : undefined;
 
@@ -292,7 +261,7 @@ export async function DirectorsResultsSection({
             <Pill
               tone={
                 result.searchMode === "companies" &&
-                result.queryKind === "turso-index"
+                  result.queryKind === "turso-index"
                   ? "positive"
                   : result.mode === "live"
                     ? "positive"
@@ -300,7 +269,7 @@ export async function DirectorsResultsSection({
               }
             >
               {result.searchMode === "companies" &&
-              result.queryKind === "turso-index"
+                result.queryKind === "turso-index"
                 ? "Turso PSC Index"
                 : result.mode === "live"
                   ? "Live API"
@@ -344,8 +313,8 @@ export async function DirectorsResultsSection({
             budget left
           </Pill>
           {result.searchMode === "companies" &&
-          result.paginationUnit === "scan" &&
-          result.scan ? (
+            result.paginationUnit === "scan" &&
+            result.scan ? (
             <ScanPaginationBar
               scan={result.scan}
               basePath="/leads/directors"
@@ -404,8 +373,8 @@ export async function DirectorsResultsSection({
               result.searchMode === "officers"
                 ? "Check the spelling or search by surname only."
                 : result.searchMode === "companies" &&
-                    result.paginationUnit === "scan" &&
-                    result.scan
+                  result.paginationUnit === "scan" &&
+                  result.scan
                   ? result.scan.companiesScanned > 0
                     ? `Scanned companies ${result.scan.scannedFrom.toLocaleString("en-GB")}–${result.scan.scannedTo.toLocaleString("en-GB")} and found no directors or PSCs matching residency “${residency}”.`
                     : `No candidate companies were returned to scan for residency “${residency}”. Pair Residency with SIC codes (e.g. 68100,68209) or company numbers.`
@@ -413,9 +382,9 @@ export async function DirectorsResultsSection({
             }
             action={
               result.searchMode === "companies" &&
-              result.paginationUnit === "scan" &&
-              result.scan?.hasMoreToScan &&
-              result.scan.nextScanOffset !== null ? (
+                result.paginationUnit === "scan" &&
+                result.scan?.hasMoreToScan &&
+                result.scan.nextScanOffset !== null ? (
                 <Link
                   href={buildScanOffsetHref(
                     "/leads/directors",
@@ -441,8 +410,8 @@ export async function DirectorsResultsSection({
       )}
 
       {result.searchMode === "companies" &&
-      result.paginationUnit === "scan" &&
-      result.scan ? (
+        result.paginationUnit === "scan" &&
+        result.scan ? (
         <ScanPaginationBar
           scan={result.scan}
           basePath="/leads/directors"

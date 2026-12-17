@@ -183,7 +183,7 @@ export async function searchPscDirectoryInTurso(
   }
 
   if (status === "active") {
-    conditions.push(`company_status = 'active'`);
+    conditions.push(`company_status IN ('active', 'registered')`);
   }
 
   const whereSql = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";

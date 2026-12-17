@@ -12,6 +12,7 @@ export type CompaniesHouseAddress = {
 
 export type AdvancedSearchParams = {
   company_name?: string;
+  company_name_includes?: string;
   company_number?: string;
   company_status?: string;
   company_type?: string;
