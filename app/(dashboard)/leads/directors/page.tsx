@@ -20,9 +20,12 @@ import {
 } from "@/lib/leads/directors-search";
 import { formatDateTimeUk } from "@/lib/leads/format";
 import { COMPANY_TYPE_OPTIONS } from "@/lib/leads/playbooks";
+import { getPscIndexStatus } from "@/lib/leads/psc-index-db";
+import { searchPscDirectoryInTurso } from "@/lib/leads/psc-index-query";
 import { getSavedLeadIdMap } from "@/lib/leads/store";
 import type {
   CompanyStatusFilter,
+  DirectorsDataSource,
   DirectorsSearchMode,
   PeopleStatusFilter,
   PeopleViewFilter,
@@ -32,7 +35,11 @@ import {
   OfficerDirectoryTable,
   PeopleDirectoryTable,
 } from "@/components/leads/directors-search-results";
-import { PaginationBar } from "@/components/leads/pagination-bar";
+import {
+  buildScanOffsetHref,
+  PaginationBar,
+  ScanPaginationBar,
+} from "@/components/leads/pagination-bar";
 import { SubmitButton } from "@/components/leads/submit-button";
 import {
   EmptyState,
@@ -78,10 +85,22 @@ function resolvePage(value: string): number {
   return Math.floor(numeric);
 }
 
-function resolveCompanyPageSize(value: string): 5 | 10 | 15 {
+function resolveScanOffset(value: string): number {
   const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric < 0) return 0;
+  return Math.floor(numeric);
+}
+
+function resolveDataSource(value: string): DirectorsDataSource {
+  if (value === "index" || value === "live") return value;
+  return "auto";
+}
+
+function resolveCompanyPageSize(value: string, allowExtended: boolean): number {
+  const numeric = Number(value);
+  if (allowExtended && (numeric === 25 || numeric === 50)) return numeric;
   if (numeric === 10 || numeric === 15) return numeric;
-  return 5;
+  return allowExtended ? 15 : 5;
 }
 
 function resolveOfficerPageSize(value: string): 5 | 10 | 20 {
@@ -100,25 +119,49 @@ export default async function DirectorsPage({
 
   const mode = resolveMode(first(params.mode));
   const q = first(params.q).trim();
-  const location = first(params.location).trim();
+  const residency = (first(params.residency) || first(params.location)).trim();
   const sicCodes = first(params.sicCodes).trim();
   const companyType = first(params.companyType).trim();
   const status = resolveCompanyStatus(first(params.status));
   const peopleStatus = resolvePeopleStatus(first(params.peopleStatus));
   const peopleView = resolvePeopleView(first(params.peopleView));
   const page = resolvePage(first(params.page));
+  const scanOffset = resolveScanOffset(first(params.scanOffset));
+  const source = resolveDataSource(first(params.source));
   const liveConfigured = Boolean(process.env.COMPANIES_HOUSE_API_KEY?.trim());
-  const defaultCompanyPageSize = liveConfigured ? "5" : "10";
+  const indexStatus = await getPscIndexStatus();
+
+  const useTursoIndex =
+    liveConfigured &&
+    mode === "companies" &&
+    (source === "index" ||
+      (source === "auto" &&
+        indexStatus.totalPscs > 0 &&
+        peopleView !== "officers" &&
+        peopleStatus === "active"));
+
+  const defaultCompanyPageSize = useTursoIndex
+    ? "15"
+    : liveConfigured
+      ? "5"
+      : "10";
   const pageSize =
     mode === "officers"
       ? resolveOfficerPageSize(first(params.pageSize))
-      : resolveCompanyPageSize(first(params.pageSize) || defaultCompanyPageSize);
+      : resolveCompanyPageSize(
+          first(params.pageSize) || defaultCompanyPageSize,
+          useTursoIndex,
+        );
 
-  const hasCompanyCriteria = Boolean(q || location || sicCodes || companyType);
+  const hasCompanyCriteria = Boolean(
+    q || residency || sicCodes || companyType,
+  );
   const shouldRun =
     mode === "officers"
       ? Boolean(q) || !liveConfigured
-      : hasCompanyCriteria || !liveConfigured;
+      : hasCompanyCriteria ||
+        !liveConfigured ||
+        (useTursoIndex && indexStatus.totalPscs > 0);
 
   const result = shouldRun
     ? mode === "officers"
@@ -127,17 +170,28 @@ export default async function DirectorsPage({
           page,
           pageSize,
         })
-      : await searchDirectorsByCompanies({
-          q,
-          location,
-          sicCodes,
-          companyType,
-          status,
-          peopleStatus,
-          peopleView,
-          page,
-          pageSize,
-        })
+      : useTursoIndex
+        ? await searchPscDirectoryInTurso({
+            q,
+            residency,
+            sicCodes,
+            companyType,
+            status,
+            page,
+            pageSize,
+          })
+        : await searchDirectorsByCompanies({
+            q,
+            residency,
+            sicCodes,
+            companyType,
+            status,
+            peopleStatus,
+            peopleView,
+            page,
+            pageSize,
+            scanOffset,
+          })
     : null;
 
   const companyNumbersForSaveLookup =
@@ -167,8 +221,9 @@ export default async function DirectorsPage({
         }
       : {
           mode: "companies",
+          source: source !== "auto" ? source : undefined,
           q: q || undefined,
-          location: location || undefined,
+          residency: residency || undefined,
           sicCodes: sicCodes || undefined,
           companyType: companyType || undefined,
           status,
@@ -191,7 +246,7 @@ export default async function DirectorsPage({
       <PageHeader
         eyebrow="Directors & PSCs directory"
         title="Search directors and persons with significant control."
-        description="Search across companies by name, number, SIC code or location, or search directly by officer name. Results return a paginated table of individuals — click any row to inspect all companies they are appointed to."
+        description="Search across companies by name, number, SIC code or individual residency, or search directly by officer name. Results return a paginated table of individuals — click any row to inspect all companies they are appointed to."
         actions={
           <>
             <Link
@@ -234,6 +289,51 @@ export default async function DirectorsPage({
         </Link>
       </div>
 
+      {mode === "companies" && liveConfigured ? (
+        indexStatus.totalPscs > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border border-[#ABEFC6] bg-[#ECFDF3] px-4 py-2.5 text-[12px] text-[#067647] sm:px-5">
+            <p className="leading-relaxed">
+              <span className="font-semibold">Turso PSC Directory ready:</span>{" "}
+              {indexStatus.totalPscs.toLocaleString("en-GB")} active PSCs indexed
+              ({indexStatus.nonUkPscs.toLocaleString("en-GB")} non-UK across all
+              sectors · {indexStatus.ukPscs.toLocaleString("en-GB")} UK
+              property/development SIC)
+              {indexStatus.latestRun?.completedAt
+                ? ` · updated ${formatDateTimeUk(indexStatus.latestRun.completedAt)}`
+                : ""}
+              .
+            </p>
+            <Link
+              href="/leads/settings"
+              className="shrink-0 text-xs font-semibold underline decoration-current/40 underline-offset-4 hover:decoration-current"
+            >
+              Sync details
+            </Link>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 border border-[#FEDF89] bg-[#FFFAEB] px-4 py-2.5 text-[12px] text-[#93370D] sm:px-5">
+            <p className="leading-relaxed">
+              <span className="font-semibold">
+                Turso PSC Directory not populated yet.
+              </span>{" "}
+              Searches currently query the live Companies House API directly.
+              Run{" "}
+              <code className="rounded bg-white/60 px-1 py-0.5 text-[11px]">
+                pnpm sync:psc
+              </code>{" "}
+              or the weekly GitHub Action to enable instant multi-filter
+              searches across all non-UK and UK property/development PSCs.
+            </p>
+            <Link
+              href="/leads/settings"
+              className="shrink-0 text-xs font-semibold underline decoration-current/40 underline-offset-4 hover:decoration-current"
+            >
+              Setup instructions
+            </Link>
+          </div>
+        )
+      ) : null}
+
       <Panel
         eyebrow="Search register"
         title={
@@ -258,7 +358,7 @@ export default async function DirectorsPage({
             <p>
               {mode === "officers"
                 ? "Searches Companies House's global officer index by person name and returns a paginated table of matching officers. Click any individual to view all connected companies and registered charges."
-                : "Companies House stores Persons with Significant Control (PSCs) per company rather than in a global PSC index. Filter by company name, company number(s), SIC codes or location to list the matching directors and PSCs in a table — click any person to inspect all companies they are appointed to."}
+                : "Companies House stores Persons with Significant Control (PSCs) per company rather than in a global PSC index. Filter by company name, company number(s), SIC codes, company type or person residency (e.g. UAE, Hong Kong, Non-UK) to list the matching directors and PSCs in a table — click any person to inspect all companies they are appointed to."}
             </p>
           </div>
 
@@ -315,17 +415,31 @@ export default async function DirectorsPage({
                 />
               </div>
               <div>
-                <label htmlFor="company-location" className={labelClass}>
-                  Location
+                <label htmlFor="company-residency" className={labelClass}>
+                  Residency
                 </label>
                 <input
-                  id="company-location"
-                  name="location"
+                  id="company-residency"
+                  name="residency"
                   type="text"
-                  defaultValue={location}
+                  list="residency-suggestions"
+                  defaultValue={residency}
                   className={inputClass}
-                  placeholder="e.g. Manchester"
+                  placeholder="e.g. United Arab Emirates, Hong Kong, Non-UK"
                 />
+                <datalist id="residency-suggestions">
+                  <option value="Non-UK" />
+                  <option value="United Kingdom" />
+                  <option value="United Arab Emirates" />
+                  <option value="Hong Kong" />
+                  <option value="Singapore" />
+                  <option value="Cyprus" />
+                  <option value="United States" />
+                  <option value="Switzerland" />
+                  <option value="Jersey" />
+                  <option value="Guernsey" />
+                  <option value="British Virgin Islands" />
+                </datalist>
               </div>
               <div>
                 <label htmlFor="company-sicCodes" className={labelClass}>
@@ -402,7 +516,9 @@ export default async function DirectorsPage({
               </div>
               <div>
                 <label htmlFor="company-pageSize" className={labelClass}>
-                  {liveConfigured ? "Companies per page" : "Results per page"}
+                  {useTursoIndex || !liveConfigured
+                    ? "Results per page"
+                    : "Companies per page"}
                 </label>
                 <select
                   id="company-pageSize"
@@ -411,16 +527,51 @@ export default async function DirectorsPage({
                   className={selectClass}
                 >
                   <option value="5">
-                    {liveConfigured ? "5 companies (~11 calls/page)" : "5 individuals per page"}
+                    {useTursoIndex || !liveConfigured
+                      ? "5 individuals per page"
+                      : "5 companies (~11 calls/page)"}
                   </option>
                   <option value="10">
-                    {liveConfigured ? "10 companies (~21 calls/page)" : "10 individuals per page"}
+                    {useTursoIndex || !liveConfigured
+                      ? "10 individuals per page"
+                      : "10 companies (~21 calls/page)"}
                   </option>
                   <option value="15">
-                    {liveConfigured ? "15 companies (~31 calls/page)" : "15 individuals per page"}
+                    {useTursoIndex || !liveConfigured
+                      ? "15 individuals per page"
+                      : "15 companies (~31 calls/page)"}
                   </option>
+                  {useTursoIndex ? (
+                    <>
+                      <option value="25">25 individuals per page</option>
+                      <option value="50">50 individuals per page</option>
+                    </>
+                  ) : null}
                 </select>
               </div>
+              {liveConfigured ? (
+                <div>
+                  <label htmlFor="company-source" className={labelClass}>
+                    Data source
+                  </label>
+                  <select
+                    id="company-source"
+                    name="source"
+                    defaultValue={source}
+                    className={selectClass}
+                  >
+                    <option value="auto">
+                      Auto ({indexStatus.totalPscs > 0 ? "Turso PSC Index" : "Live API"})
+                    </option>
+                    <option value="index">
+                      Turso PSC Index (instant, 0 API calls)
+                    </option>
+                    <option value="live">
+                      Live Companies House API (incl. officers)
+                    </option>
+                  </select>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -458,7 +609,7 @@ export default async function DirectorsPage({
             description={
               mode === "officers"
                 ? "Live mode is active — enter a director or secretary name above and submit to inspect their matching profiles and connected companies."
-                : "Live mode is active — search by company name, company number(s), location, or SIC codes to pull a paginated table of directors and persons with significant control."
+                : "Live mode is active — search by company name, company number(s), SIC codes or individual residency to pull a paginated table of directors and persons with significant control."
             }
             action={
               mode === "officers" ? (
@@ -479,10 +630,10 @@ export default async function DirectorsPage({
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                   <Link
-                    href="/leads/directors?mode=companies&sicCodes=41100&location=Manchester"
+                    href="/leads/directors?mode=companies&sicCodes=68100,68209&residency=Non-UK"
                     className={buttonClassName({ variant: "secondary" })}
                   >
-                    Manchester developers
+                    Non-UK property SPV directors
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 </div>
@@ -531,14 +682,30 @@ export default async function DirectorsPage({
                     ? "Officers directory"
                     : "Directors & PSCs directory"}
                 </h2>
-                <Pill tone={result.mode === "live" ? "positive" : "warning"}>
-                  {result.mode === "live" ? "Live API" : "Demo data"}
+                <Pill
+                  tone={
+                    result.searchMode === "companies" &&
+                    result.queryKind === "turso-index"
+                      ? "positive"
+                      : result.mode === "live"
+                        ? "positive"
+                        : "warning"
+                  }
+                >
+                  {result.searchMode === "companies" &&
+                  result.queryKind === "turso-index"
+                    ? "Turso PSC Index"
+                    : result.mode === "live"
+                      ? "Live API"
+                      : "Demo data"}
                 </Pill>
                 {result.searchMode === "companies" ? (
                   <Pill tone="info" className="tabular-nums">
-                    {result.paginationUnit === "individuals"
-                      ? `${result.pagination.totalResults.toLocaleString("en-GB")} individual${result.pagination.totalResults === 1 ? "" : "s"}`
-                      : `${result.people.length} individual${result.people.length === 1 ? "" : "s"} on this page · ${result.pagination.totalResults.toLocaleString("en-GB")} matching compan${result.pagination.totalResults === 1 ? "y" : "ies"}`}
+                    {result.paginationUnit === "scan" && result.scan
+                      ? `${result.people.length} matching individual${result.people.length === 1 ? "" : "s"} found${result.scan.companiesScanned > 0 ? ` · scanned companies ${result.scan.scannedFrom.toLocaleString("en-GB")}–${result.scan.scannedTo.toLocaleString("en-GB")}` : ""}`
+                      : result.paginationUnit === "individuals"
+                        ? `${result.pagination.totalResults.toLocaleString("en-GB")} individual${result.pagination.totalResults === 1 ? "" : "s"}`
+                        : `${result.people.length} individual${result.people.length === 1 ? "" : "s"} on this page · ${result.pagination.totalResults.toLocaleString("en-GB")} matching compan${result.pagination.totalResults === 1 ? "y" : "ies"}`}
                   </Pill>
                 ) : (
                   <Pill tone="info" className="tabular-nums">
@@ -569,12 +736,23 @@ export default async function DirectorsPage({
                 {result.rateLimit.remaining} / {result.rateLimit.limit} window
                 budget left
               </Pill>
-              <PaginationBar
-                pagination={result.pagination}
-                basePath="/leads/directors"
-                queryParams={paginationQueryParams}
-                compact
-              />
+              {result.searchMode === "companies" &&
+              result.paginationUnit === "scan" &&
+              result.scan ? (
+                <ScanPaginationBar
+                  scan={result.scan}
+                  basePath="/leads/directors"
+                  queryParams={paginationQueryParams}
+                  compact
+                />
+              ) : (
+                <PaginationBar
+                  pagination={result.pagination}
+                  basePath="/leads/directors"
+                  queryParams={paginationQueryParams}
+                  compact
+                />
+              )}
             </div>
           </div>
 
@@ -619,7 +797,31 @@ export default async function DirectorsPage({
                 description={
                   result.searchMode === "officers"
                     ? "Check the spelling or search by surname only."
-                    : "Switch Directors & PSCs status to Active & historical, change Show back to Directors & PSCs, or broaden your company search filters."
+                    : result.searchMode === "companies" &&
+                        result.paginationUnit === "scan" &&
+                        result.scan
+                      ? result.scan.companiesScanned > 0
+                        ? `Scanned companies ${result.scan.scannedFrom.toLocaleString("en-GB")}–${result.scan.scannedTo.toLocaleString("en-GB")} and found no directors or PSCs matching residency “${residency}”.`
+                        : `No candidate companies were returned to scan for residency “${residency}”. Pair Residency with SIC codes (e.g. 68100,68209) or company numbers.`
+                      : "Switch Directors & PSCs status to Active & historical, change Show back to Directors & PSCs, or broaden your company search filters."
+                }
+                action={
+                  result.searchMode === "companies" &&
+                  result.paginationUnit === "scan" &&
+                  result.scan?.hasMoreToScan &&
+                  result.scan.nextScanOffset !== null ? (
+                    <Link
+                      href={buildScanOffsetHref(
+                        "/leads/directors",
+                        paginationQueryParams,
+                        result.scan.nextScanOffset,
+                      )}
+                      className={buttonClassName({ variant: "secondary" })}
+                    >
+                      Scan next batch
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  ) : undefined
                 }
               />
             </Panel>
@@ -632,17 +834,27 @@ export default async function DirectorsPage({
             />
           )}
 
-          <PaginationBar
-            pagination={result.pagination}
-            basePath="/leads/directors"
-            queryParams={paginationQueryParams}
-            itemNoun={
-              result.searchMode === "officers"
-                ? "officers"
-                : result.paginationUnit
-            }
-            summaryPrefix={companyBatchSummaryPrefix}
-          />
+          {result.searchMode === "companies" &&
+          result.paginationUnit === "scan" &&
+          result.scan ? (
+            <ScanPaginationBar
+              scan={result.scan}
+              basePath="/leads/directors"
+              queryParams={paginationQueryParams}
+            />
+          ) : (
+            <PaginationBar
+              pagination={result.pagination}
+              basePath="/leads/directors"
+              queryParams={paginationQueryParams}
+              itemNoun={
+                result.searchMode === "officers"
+                  ? "officers"
+                  : result.paginationUnit
+              }
+              summaryPrefix={companyBatchSummaryPrefix}
+            />
+          )}
 
           <div className="flex items-start gap-2 border border-line bg-white px-4 py-3 text-[11px] leading-relaxed text-ink/50">
             <Info

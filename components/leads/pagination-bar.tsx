@@ -1,24 +1,56 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { PaginationMeta } from "@/lib/leads/types";
+import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import type { PaginationMeta, ScanPaginationMeta } from "@/lib/leads/types";
 import { buttonClassName } from "./button-styles";
 import { cn } from "@/lib/utils";
+
+function buildQueryHref(
+  basePath: string,
+  queryParams: Record<string, string | undefined>,
+  overrides: Record<string, string | undefined>,
+  omitKeys: string[] = [],
+): string {
+  const search = new URLSearchParams();
+  const omit = new Set(omitKeys);
+  for (const [key, value] of Object.entries(queryParams)) {
+    if (omit.has(key) || key in overrides) continue;
+    if (value !== undefined && value !== "") {
+      search.set(key, value);
+    }
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value !== undefined && value !== "") {
+      search.set(key, value);
+    }
+  }
+  const qs = search.toString();
+  return qs ? `${basePath}?${qs}` : basePath;
+}
 
 function buildPageHref(
   basePath: string,
   queryParams: Record<string, string | undefined>,
   targetPage: number,
 ): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(queryParams)) {
-    if (key === "page") continue;
-    if (value !== undefined && value !== "") {
-      search.set(key, value);
-    }
-  }
-  search.set("page", String(targetPage));
-  const qs = search.toString();
-  return qs ? `${basePath}?${qs}` : basePath;
+  return buildQueryHref(
+    basePath,
+    queryParams,
+    { page: String(targetPage) },
+    ["scanOffset"],
+  );
+}
+
+export function buildScanOffsetHref(
+  basePath: string,
+  queryParams: Record<string, string | undefined>,
+  scanOffset: number,
+): string {
+  return buildQueryHref(
+    basePath,
+    queryParams,
+    { scanOffset: scanOffset > 0 ? String(scanOffset) : undefined },
+    ["page"],
+  );
 }
 
 function getPageTokens(
@@ -239,6 +271,122 @@ export function PaginationBar({
           >
             Next
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        )}
+      </div>
+    </nav>
+  );
+}
+
+export function ScanPaginationBar({
+  scan,
+  basePath,
+  queryParams,
+  compact = false,
+}: {
+  scan: ScanPaginationMeta;
+  basePath: string;
+  queryParams: Record<string, string | undefined>;
+  compact?: boolean;
+}) {
+  const {
+    scannedFrom,
+    scannedTo,
+    companiesScanned,
+    totalCandidateCompanies,
+    reachableCandidateCompanies,
+    nextScanOffset,
+    hasPreviousBatch,
+    hasMoreToScan,
+    matchedCount,
+    isCapped,
+  } = scan;
+
+  if (companiesScanned === 0 && !hasPreviousBatch) return null;
+
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-medium text-ink/60 tabular-nums">
+          {companiesScanned > 0
+            ? `Scanned ${scannedFrom.toLocaleString("en-GB")}–${scannedTo.toLocaleString("en-GB")}`
+            : "0 scanned"}
+        </span>
+        <div className="flex items-center gap-1">
+          {hasPreviousBatch ? (
+            <Link
+              href={buildScanOffsetHref(basePath, queryParams, 0)}
+              className={buttonClassName({ variant: "secondary", size: "sm" })}
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              Start
+            </Link>
+          ) : null}
+          {hasMoreToScan && nextScanOffset !== null ? (
+            <Link
+              href={buildScanOffsetHref(basePath, queryParams, nextScanOffset)}
+              className={buttonClassName({ variant: "secondary", size: "sm" })}
+            >
+              Next batch
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <nav
+      aria-label="Residency scan batch navigation"
+      className="flex flex-wrap items-center justify-between gap-3 border border-line bg-white px-4 py-3 sm:px-5"
+    >
+      <p className="text-xs text-ink/65 tabular-nums">
+        Found{" "}
+        <span className="font-semibold text-ppf-green">
+          {matchedCount.toLocaleString("en-GB")}
+        </span>{" "}
+        matching individual{matchedCount === 1 ? "" : "s"} in companies{" "}
+        <span className="font-semibold text-ppf-green">
+          {scannedFrom.toLocaleString("en-GB")}–
+          {scannedTo.toLocaleString("en-GB")}
+        </span>{" "}
+        of{" "}
+        <span className="font-semibold text-ppf-green">
+          {totalCandidateCompanies.toLocaleString("en-GB")}
+        </span>
+        {isCapped
+          ? ` (scan limit ${reachableCandidateCompanies.toLocaleString("en-GB")})`
+          : ""}
+      </p>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {hasPreviousBatch ? (
+          <Link
+            href={buildScanOffsetHref(basePath, queryParams, 0)}
+            className={buttonClassName({ variant: "secondary", size: "sm" })}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to start
+          </Link>
+        ) : null}
+        {hasMoreToScan && nextScanOffset !== null ? (
+          <Link
+            href={buildScanOffsetHref(basePath, queryParams, nextScanOffset)}
+            className={buttonClassName({ variant: "secondary", size: "sm" })}
+          >
+            Scan next batch
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        ) : (
+          <span
+            className={cn(
+              buttonClassName({ variant: "secondary", size: "sm" }),
+              "pointer-events-none opacity-45",
+            )}
+            aria-disabled="true"
+          >
+            End of scan results
           </span>
         )}
       </div>

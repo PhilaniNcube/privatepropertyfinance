@@ -428,21 +428,43 @@ export type DirectoryPersonRow = {
   isDemo: boolean;
 };
 
+export type ScanPaginationMeta = {
+  scanOffset: number;
+  scannedFrom: number;
+  scannedTo: number;
+  companiesScanned: number;
+  totalCandidateCompanies: number;
+  reachableCandidateCompanies: number;
+  nextScanOffset: number | null;
+  hasPreviousBatch: boolean;
+  hasMoreToScan: boolean;
+  matchedCount: number;
+  isCapped: boolean;
+};
+
+export type DirectorsDataSource = "auto" | "index" | "live";
+
 export type DirectorsCompanySearchResult = {
   ok: true;
   mode: "live" | "demo";
   searchMode: "companies";
-  queryKind: "company-numbers" | "advanced" | "company-search" | "demo";
+  queryKind:
+    | "company-numbers"
+    | "advanced"
+    | "company-search"
+    | "turso-index"
+    | "demo";
   queryDescription: string;
   items: CompanyDirectoryItem[];
   people: DirectoryPersonRow[];
-  paginationUnit: "individuals" | "companies";
+  paginationUnit: "individuals" | "companies" | "scan";
   failedCompanies: Array<{
     companyNumber: string;
     companyName: string;
     reason: string;
   }>;
   pagination: PaginationMeta;
+  scan?: ScanPaginationMeta;
   requestsUsed: number;
   rateLimit: {
     limit: number;

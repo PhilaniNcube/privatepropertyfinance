@@ -38,17 +38,19 @@ import type {
   PeopleStatusFilter,
   PeopleViewFilter,
   PscSummary,
+  ScanPaginationMeta,
 } from "./types";
 
 const COMPANY_NUMBER_TOKEN = /^(?:[A-Z]{2}\d{6}|\d{6,8}|DEMO\d{4})$/i;
 const RATE_BUFFER = 15;
 const BATCH_SIZE = 4;
+const MAX_RESIDENCY_SCAN_COMPANIES = 20;
 const STANDARD_SEARCH_MAX_RESULTS = 1000;
 const ADVANCED_SEARCH_MAX_RESULTS = 5000;
 
 export type DirectorsCompanySearchFilters = {
   q?: string;
-  location?: string;
+  residency?: string;
   sicCodes?: string;
   companyType?: string;
   status?: CompanyStatusFilter;
@@ -56,6 +58,7 @@ export type DirectorsCompanySearchFilters = {
   peopleView?: PeopleViewFilter;
   page?: number;
   pageSize?: number;
+  scanOffset?: number;
 };
 
 export type DirectorsOfficerSearchFilters = {
@@ -108,7 +111,12 @@ function safePage(page?: number): number {
   return Math.max(1, Math.floor(page));
 }
 
-function buildPaginationMeta(params: {
+function safeScanOffset(offset?: number): number {
+  if (offset == null || !Number.isFinite(offset)) return 0;
+  return Math.max(0, Math.floor(offset));
+}
+
+export function buildPaginationMeta(params: {
   requestedPage: number;
   pageSize: number;
   totalResults: number;
@@ -291,7 +299,7 @@ function mapDemoRecordToDirectoryItem(record: DemoRecord): CompanyDirectoryItem 
 
 function describeCompanySearch(params: {
   q?: string;
-  location?: string;
+  residency?: string;
   sicCodes?: string[];
   companyType?: string;
   status: CompanyStatusFilter;
@@ -305,8 +313,8 @@ function describeCompanySearch(params: {
   } else if (params.q?.trim()) {
     parts.push(`Query “${params.q.trim()}”`);
   }
-  if (params.location?.trim()) {
-    parts.push(`Location “${params.location.trim()}”`);
+  if (params.residency?.trim()) {
+    parts.push(`Residency “${params.residency.trim()}”`);
   }
   if (params.sicCodes?.length) {
     parts.push(`SIC ${params.sicCodes.join(", ")}`);
@@ -510,14 +518,221 @@ function minIsoDate(a?: string | null, b?: string | null): string | null {
   return a <= b ? a : b;
 }
 
+export const NON_UK_QUERY_TOKENS = new Set([
+  "non-uk",
+  "non uk",
+  "overseas",
+  "foreign",
+  "international",
+]);
+
+export const UK_WIDE_QUERY_TOKENS = new Set([
+  "uk",
+  "u.k.",
+  "united kingdom",
+  "great britain",
+  "gb",
+  "gbr",
+  "britain",
+  "british",
+]);
+
+export const UK_CONSTITUENT_TOKENS = [
+  "england",
+  "wales",
+  "scotland",
+  "northern ireland",
+];
+
+export const RESIDENCY_ALIASES: Record<string, string[]> = {
+  uae: ["united arab emirates", "emirati", "uae"],
+  "u.a.e.": ["united arab emirates", "emirati", "uae"],
+  dubai: ["united arab emirates", "emirati", "dubai"],
+  "abu dhabi": ["united arab emirates", "emirati", "abu dhabi"],
+  hk: ["hong kong", "hong konger"],
+  usa: ["united states", "american", "usa"],
+  us: ["united states", "american", "usa"],
+  "u.s.": ["united states", "american", "usa"],
+  "u.s.a.": ["united states", "american", "usa"],
+  america: ["united states", "american"],
+  bvi: ["british virgin islands", "virgin islands"],
+  ksa: ["saudi arabia", "saudi"],
+  saudi: ["saudi arabia", "saudi"],
+  france: ["france", "french"],
+  french: ["france", "french"],
+  germany: ["germany", "german"],
+  german: ["germany", "german"],
+  spain: ["spain", "spanish"],
+  spanish: ["spain", "spanish"],
+  ireland: ["ireland", "irish"],
+  irish: ["ireland", "irish"],
+  netherlands: ["netherlands", "dutch"],
+  holland: ["netherlands", "dutch"],
+  dutch: ["netherlands", "dutch"],
+  belgium: ["belgium", "belgian"],
+  belgian: ["belgium", "belgian"],
+  portugal: ["portugal", "portuguese"],
+  portuguese: ["portugal", "portuguese"],
+  poland: ["poland", "polish"],
+  polish: ["poland", "polish"],
+  greece: ["greece", "greek"],
+  greek: ["greece", "greek"],
+  australia: ["australia", "australian"],
+  australian: ["australia", "australian"],
+  canada: ["canada", "canadian"],
+  canadian: ["canada", "canadian"],
+  "south africa": ["south africa", "south african"],
+  japan: ["japan", "japanese"],
+  japanese: ["japan", "japanese"],
+  israel: ["israel", "israeli"],
+  israeli: ["israel", "israeli"],
+  turkey: ["turkey", "turkish", "turkiye"],
+  turkish: ["turkey", "turkish", "turkiye"],
+  austria: ["austria", "austrian"],
+  austrian: ["austria", "austrian"],
+  denmark: ["denmark", "danish"],
+  danish: ["denmark", "danish"],
+  norway: ["norway", "norwegian"],
+  norwegian: ["norway", "norwegian"],
+  finland: ["finland", "finnish"],
+  finnish: ["finland", "finnish"],
+  russia: ["russia", "russian"],
+  russian: ["russia", "russian"],
+  brazil: ["brazil", "brazilian"],
+  brazilian: ["brazil", "brazilian"],
+  mexico: ["mexico", "mexican"],
+  mexican: ["mexico", "mexican"],
+  cyprus: ["cyprus", "cypriot"],
+  singapore: ["singapore", "singaporean"],
+  switzerland: ["switzerland", "swiss"],
+  swiss: ["switzerland", "swiss"],
+  china: ["china", "chinese"],
+  india: ["india", "indian"],
+  nigeria: ["nigeria", "nigerian"],
+  malaysia: ["malaysia", "malaysian"],
+  qatar: ["qatar", "qatari"],
+  kuwait: ["kuwait", "kuwaiti"],
+  lebanon: ["lebanon", "lebanese"],
+  italy: ["italy", "italian"],
+  italian: ["italy", "italian"],
+  sweden: ["sweden", "swedish"],
+  swedish: ["sweden", "swedish"],
+};
+
+const CANONICAL_COUNTRY_SEED_MAP: Record<string, string> = {
+  uae: "United Arab Emirates",
+  "u.a.e.": "United Arab Emirates",
+  dubai: "United Arab Emirates",
+  "abu dhabi": "United Arab Emirates",
+  hk: "Hong Kong",
+  usa: "United States",
+  us: "United States",
+  "u.s.": "United States",
+  "u.s.a.": "United States",
+  america: "United States",
+  bvi: "British Virgin Islands",
+  ksa: "Saudi Arabia",
+  saudi: "Saudi Arabia",
+  french: "France",
+  german: "Germany",
+  spanish: "Spain",
+  irish: "Ireland",
+  holland: "Netherlands",
+  dutch: "Netherlands",
+  belgian: "Belgium",
+  portuguese: "Portugal",
+  polish: "Poland",
+  greek: "Greece",
+  australian: "Australia",
+  canadian: "Canada",
+  japanese: "Japan",
+  israeli: "Israel",
+  turkish: "Turkey",
+  austrian: "Austria",
+  danish: "Denmark",
+  norwegian: "Norway",
+  finnish: "Finland",
+  russian: "Russia",
+  brazilian: "Brazil",
+  mexican: "Mexico",
+  swiss: "Switzerland",
+  italian: "Italy",
+  swedish: "Sweden",
+};
+
+export function canonicalCountryForLocationSeed(
+  residency: string,
+): string | null {
+  const trimmed = residency.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (
+    NON_UK_QUERY_TOKENS.has(lower) ||
+    UK_WIDE_QUERY_TOKENS.has(lower) ||
+    UK_CONSTITUENT_TOKENS.includes(lower)
+  ) {
+    return null;
+  }
+  return CANONICAL_COUNTRY_SEED_MAP[lower] ?? trimmed;
+}
+
+export function matchesResidencyFilter(
+  person: Pick<
+    DirectoryPersonRow,
+    "countryOfResidence" | "nationality" | "identificationSummary" | "isNonUk"
+  >,
+  query: string,
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+
+  if (NON_UK_QUERY_TOKENS.has(q)) {
+    return person.isNonUk === true;
+  }
+
+  const haystack = [
+    person.countryOfResidence,
+    person.nationality,
+    person.identificationSummary,
+  ]
+    .filter((value): value is string => Boolean(value))
+    .join(" ")
+    .toLowerCase();
+
+  if (UK_WIDE_QUERY_TOKENS.has(q)) {
+    return (
+      !person.isNonUk &&
+      Boolean(person.countryOfResidence || person.nationality)
+    );
+  }
+
+  if (UK_CONSTITUENT_TOKENS.includes(q)) {
+    if (haystack.includes(q)) return true;
+    const mentionsOtherConstituent = UK_CONSTITUENT_TOKENS.some(
+      (token) => token !== q && haystack.includes(token),
+    );
+    if (mentionsOtherConstituent) return false;
+    return (
+      !person.isNonUk &&
+      Boolean(person.countryOfResidence || person.nationality)
+    );
+  }
+
+  if (!haystack) return false;
+
+  const candidates = RESIDENCY_ALIASES[q] ?? [q];
+  return candidates.some((candidate) => haystack.includes(candidate));
+}
+
 export function buildDirectoryPeopleRows(
   companies: CompanyDirectoryItem[],
   options: {
     peopleStatus: PeopleStatusFilter;
     peopleView: PeopleViewFilter;
+    residency?: string;
   },
 ): DirectoryPersonRow[] {
-  const { peopleStatus, peopleView } = options;
+  const { peopleStatus, peopleView, residency } = options;
   const includeOfficers = peopleView !== "pscs";
   const includePscs = peopleView !== "officers";
 
@@ -765,6 +980,9 @@ export function buildDirectoryPeopleRows(
         isDemo: row.isDemo,
       };
     })
+    .filter((row) =>
+      residency?.trim() ? matchesResidencyFilter(row, residency) : true,
+    )
     .sort((left, right) => {
       if (left.active !== right.active) return left.active ? -1 : 1;
       if (left.isNonUk !== right.isNonUk) return left.isNonUk ? -1 : 1;
@@ -793,12 +1011,111 @@ function collectFailedCompanies(
     }));
 }
 
+export async function scanCompanyDirectoryForResidency(
+  seeds: SeedCompany[],
+  options: {
+    fetchProfile: boolean;
+    targetPeopleCount: number;
+    peopleStatus: PeopleStatusFilter;
+    peopleView: PeopleViewFilter;
+    residency: string;
+    enrichBatch?: typeof enrichCompanyDirectoryBatch;
+    remainingBudget?: () => number;
+  },
+): Promise<{
+  items: CompanyDirectoryItem[];
+  people: DirectoryPersonRow[];
+  companiesScanned: number;
+  stoppedForRateLimit: boolean;
+}> {
+  const cappedSeeds = seeds.slice(0, MAX_RESIDENCY_SCAN_COMPANIES);
+  const enrichFn = options.enrichBatch ?? enrichCompanyDirectoryBatch;
+  const remainingFn =
+    options.remainingBudget ?? (() => getRateLimitStatus().remaining);
+
+  const enrichedItems: CompanyDirectoryItem[] = [];
+  let companiesScanned = 0;
+  let stoppedForRateLimit = false;
+  let matchedPeople: DirectoryPersonRow[] = [];
+
+  for (let offset = 0; offset < cappedSeeds.length; offset += BATCH_SIZE) {
+    if (remainingFn() < RATE_BUFFER) {
+      stoppedForRateLimit = true;
+      break;
+    }
+
+    const batch = cappedSeeds.slice(offset, offset + BATCH_SIZE);
+    const batchItems = await enrichFn(batch, {
+      fetchProfile: options.fetchProfile,
+    });
+    enrichedItems.push(...batchItems);
+    companiesScanned += batchItems.length;
+
+    if (batchItems.some((item) => item.lookupStatus === "skipped_rate_limit")) {
+      stoppedForRateLimit = true;
+    }
+
+    matchedPeople = buildDirectoryPeopleRows(enrichedItems, {
+      peopleStatus: options.peopleStatus,
+      peopleView: options.peopleView,
+      residency: options.residency,
+    });
+
+    if (matchedPeople.length >= options.targetPeopleCount || stoppedForRateLimit) {
+      break;
+    }
+  }
+
+  return {
+    items: enrichedItems,
+    people: matchedPeople,
+    companiesScanned,
+    stoppedForRateLimit,
+  };
+}
+
+export function buildScanPaginationMeta(params: {
+  scanOffset: number;
+  companiesScanned: number;
+  totalCandidateCompanies: number;
+  maxReachable: number;
+  matchedCount: number;
+  stoppedForRateLimit: boolean;
+}): ScanPaginationMeta {
+  const totalCandidateCompanies = Math.max(0, params.totalCandidateCompanies);
+  const reachableCandidateCompanies = Math.min(
+    totalCandidateCompanies,
+    params.maxReachable,
+  );
+  const isCapped = totalCandidateCompanies > params.maxReachable;
+  const scannedFrom = params.companiesScanned > 0 ? params.scanOffset + 1 : 0;
+  const scannedTo = params.scanOffset + params.companiesScanned;
+  const hasMoreToScan =
+    params.companiesScanned > 0 &&
+    scannedTo < reachableCandidateCompanies &&
+    !params.stoppedForRateLimit;
+
+  return {
+    scanOffset: params.scanOffset,
+    scannedFrom,
+    scannedTo,
+    companiesScanned: params.companiesScanned,
+    totalCandidateCompanies,
+    reachableCandidateCompanies,
+    nextScanOffset: hasMoreToScan ? scannedTo : null,
+    hasPreviousBatch: params.scanOffset > 0,
+    hasMoreToScan,
+    matchedCount: params.matchedCount,
+    isCapped,
+  };
+}
+
 export async function searchDirectorsByCompanies(
   filters: DirectorsCompanySearchFilters,
   now: Date = new Date(),
 ): Promise<DirectorsCompanySearchResult | DirectorsSearchError> {
   const q = filters.q?.trim() ?? "";
-  const location = filters.location?.trim() ?? "";
+  const residency = filters.residency?.trim() ?? "";
   const sicCodes = parseSicCodes(filters.sicCodes);
   const companyType = filters.companyType?.trim() ?? "";
   const status: CompanyStatusFilter =
@@ -811,6 +1128,7 @@ export async function searchDirectorsByCompanies(
       : "all";
   const pageSize = clampCompanyPageSize(filters.pageSize);
   const requestedPage = safePage(filters.page);
+  const scanOffset = safeScanOffset(filters.scanOffset);
   const explicitNumbers = parseCompanyNumbersInput(q);
 
   const live = isCompaniesHouseConfigured();
@@ -818,7 +1136,7 @@ export async function searchDirectorsByCompanies(
   if (!live) {
     const allDemo = buildDemoRecords(now);
     const filtered = allDemo.filter((record) => {
-      if (explicitNumbers && !location && !sicCodes.length && !companyType) {
+      if (explicitNumbers && !sicCodes.length && !companyType) {
         return explicitNumbers.includes(record.search.companyNumber.toUpperCase());
       }
       if (
@@ -838,12 +1156,6 @@ export async function searchDirectorsByCompanies(
         if (!matchesCompany && !matchesPerson) return false;
       }
       if (
-        location &&
-        !record.search.registeredOffice.toLowerCase().includes(location.toLowerCase())
-      ) {
-        return false;
-      }
-      if (
         sicCodes.length &&
         !sicCodes.some((code) => record.search.sicCodes.includes(code))
       ) {
@@ -859,6 +1171,7 @@ export async function searchDirectorsByCompanies(
     const allPeople = buildDirectoryPeopleRows(allMapped, {
       peopleStatus,
       peopleView,
+      residency,
     });
     const pagination = buildPaginationMeta({
       requestedPage,
@@ -878,7 +1191,7 @@ export async function searchDirectorsByCompanies(
       queryKind: "demo",
       queryDescription: describeCompanySearch({
         q,
-        location,
+        residency,
         sicCodes,
         companyType,
         status,
@@ -901,10 +1214,81 @@ export async function searchDirectorsByCompanies(
   }
 
   const rateBefore = getRateLimitStatus();
+  const isResidencyScan = Boolean(residency);
 
   try {
     // Path 1: Explicit company numbers when no advanced filters are set.
-    if (explicitNumbers && !location && !sicCodes.length && !companyType) {
+    if (explicitNumbers && !sicCodes.length && !companyType) {
+      if (isResidencyScan) {
+        const clampedScanOffset = Math.min(
+          scanOffset,
+          Math.max(0, explicitNumbers.length - 1),
+        );
+        const slice = explicitNumbers.slice(
+          clampedScanOffset,
+          clampedScanOffset + MAX_RESIDENCY_SCAN_COMPANIES,
+        );
+        const scanResult = await scanCompanyDirectoryForResidency(
+          slice.map((num) => ({ companyNumber: num })),
+          {
+            fetchProfile: true,
+            targetPeopleCount: pageSize,
+            peopleStatus,
+            peopleView,
+            residency,
+          },
+        );
+        const rateAfter = getRateLimitStatus();
+        const scanMeta = buildScanPaginationMeta({
+          scanOffset: clampedScanOffset,
+          companiesScanned: scanResult.companiesScanned,
+          totalCandidateCompanies: explicitNumbers.length,
+          maxReachable: explicitNumbers.length,
+          matchedCount: scanResult.people.length,
+          stoppedForRateLimit: scanResult.stoppedForRateLimit,
+        });
+        const notices: string[] = [
+          `Scanned ${scanMeta.companiesScanned} compan${scanMeta.companiesScanned === 1 ? "y" : "ies"} (${scanMeta.scannedFrom}–${scanMeta.scannedTo} of ${explicitNumbers.length}) for residency “${residency}”.`,
+        ];
+        if (scanResult.stoppedForRateLimit) {
+          notices.push(
+            "Stopped early to protect your remaining 5-minute API rate budget.",
+          );
+        }
+
+        return {
+          ok: true,
+          mode: "live",
+          searchMode: "companies",
+          queryKind: "company-numbers",
+          queryDescription: describeCompanySearch({
+            q,
+            residency,
+            status,
+            companyNumbers: explicitNumbers,
+          }),
+          items: scanResult.items,
+          people: scanResult.people,
+          paginationUnit: "scan",
+          failedCompanies: collectFailedCompanies(scanResult.items),
+          pagination: buildPaginationMeta({
+            requestedPage: 1,
+            pageSize,
+            totalResults: scanResult.people.length,
+          }),
+          scan: scanMeta,
+          requestsUsed: Math.max(0, rateAfter.used - rateBefore.used),
+          rateLimit: {
+            limit: rateAfter.limit,
+            windowSeconds: rateAfter.windowSeconds,
+            used: rateAfter.used,
+            remaining: rateAfter.remaining,
+          },
+          fetchedAt: now.toISOString(),
+          notice: notices.join(" "),
+        };
+      }
+
       const pagination = buildPaginationMeta({
         requestedPage,
         pageSize,
@@ -920,9 +1304,15 @@ export async function searchDirectorsByCompanies(
       );
 
       const rateAfter = getRateLimitStatus();
+      const notices: string[] = [];
       const skippedCount = items.filter(
         (item) => item.lookupStatus === "skipped_rate_limit",
       ).length;
+      if (skippedCount > 0) {
+        notices.push(
+          `${skippedCount} compan${skippedCount === 1 ? "y was" : "ies were"} skipped to protect your remaining 5-minute API rate budget.`,
+        );
+      }
 
       return {
         ok: true,
@@ -935,7 +1325,10 @@ export async function searchDirectorsByCompanies(
           companyNumbers: explicitNumbers,
         }),
         items,
-        people: buildDirectoryPeopleRows(items, { peopleStatus, peopleView }),
+        people: buildDirectoryPeopleRows(items, {
+          peopleStatus,
+          peopleView,
+        }),
         paginationUnit: "companies",
         failedCompanies: collectFailedCompanies(items),
         pagination,
@@ -947,16 +1340,149 @@ export async function searchDirectorsByCompanies(
           remaining: rateAfter.remaining,
         },
         fetchedAt: now.toISOString(),
-        notice:
-          skippedCount > 0
-            ? `${skippedCount} compan${skippedCount === 1 ? "y was" : "ies were"} skipped to protect your remaining 5-minute API rate budget.`
-            : undefined,
+        notice: notices.length ? notices.join(" ") : undefined,
       };
     }
 
-    const useAdvanced = Boolean(location || sicCodes.length || companyType || !q);
+    const useAdvanced = Boolean(sicCodes.length || companyType || !q);
 
     if (useAdvanced) {
+      if (isResidencyScan) {
+        const hasUserCompanyFilter = Boolean(q || sicCodes.length || companyType);
+        const locationSeed = !hasUserCompanyFilter
+          ? canonicalCountryForLocationSeed(residency)
+          : null;
+        const isGenericNonUkSeed =
+          !hasUserCompanyFilter &&
+          NON_UK_QUERY_TOKENS.has(residency.trim().toLowerCase());
+
+        const maxStart = ADVANCED_SEARCH_MAX_RESULTS - MAX_RESIDENCY_SCAN_COMPANIES;
+        const clampedScanOffset = Math.min(scanOffset, maxStart);
+
+        const advParams: AdvancedSearchParams = {
+          company_name: q || undefined,
+          company_status: status === "active" ? "active" : undefined,
+          company_type: isGenericNonUkSeed
+            ? "registered-overseas-entity"
+            : companyType || undefined,
+          sic_codes: sicCodes.length ? sicCodes.join(",") : undefined,
+          location: locationSeed || undefined,
+          start_index: clampedScanOffset,
+          size: MAX_RESIDENCY_SCAN_COMPANIES,
+        };
+
+        let searchRes = await advancedSearchCompanies(advParams);
+        let usedOverseasFallback = false;
+
+        if (
+          locationSeed &&
+          clampedScanOffset === 0 &&
+          (searchRes.items?.length ?? 0) === 0
+        ) {
+          usedOverseasFallback = true;
+          searchRes = await advancedSearchCompanies({
+            company_status: status === "active" ? "active" : undefined,
+            company_type: "registered-overseas-entity",
+            start_index: 0,
+            size: MAX_RESIDENCY_SCAN_COMPANIES,
+          });
+        }
+
+        const rawItems = searchRes.items ?? [];
+        const totalCandidateCompanies =
+          searchRes.hits ?? searchRes.total_results ?? rawItems.length;
+
+        const seeds: SeedCompany[] = rawItems
+          .filter((item) => Boolean(item.company_number?.trim()))
+          .map((item) => ({
+            companyNumber: item.company_number!.trim(),
+            companyName: item.company_name ?? null,
+            companyStatus: item.company_status ?? null,
+            companyType: item.company_type ?? null,
+            incorporatedAt: item.date_of_creation ?? null,
+            registeredOffice:
+              addressToString(item.registered_office_address) ??
+              addressToString(item.address) ??
+              item.address?.snippet ??
+              null,
+            sicCodes: item.sic_codes ?? [],
+          }));
+
+        const scanResult = await scanCompanyDirectoryForResidency(seeds, {
+          fetchProfile: false,
+          targetPeopleCount: pageSize,
+          peopleStatus,
+          peopleView,
+          residency,
+        });
+        const rateAfter = getRateLimitStatus();
+
+        const scanMeta = buildScanPaginationMeta({
+          scanOffset: clampedScanOffset,
+          companiesScanned: scanResult.companiesScanned,
+          totalCandidateCompanies,
+          maxReachable: ADVANCED_SEARCH_MAX_RESULTS,
+          matchedCount: scanResult.people.length,
+          stoppedForRateLimit: scanResult.stoppedForRateLimit,
+        });
+
+        const notices: string[] = [];
+        if (scanMeta.companiesScanned > 0) {
+          const poolLabel = usedOverseasFallback
+            ? "registered overseas entities"
+            : isGenericNonUkSeed
+              ? "registered overseas entities"
+              : locationSeed
+                ? `companies linked to “${locationSeed}”`
+                : "matching companies";
+          notices.push(
+            `Scanned ${poolLabel} ${scanMeta.scannedFrom}–${scanMeta.scannedTo} of ${totalCandidateCompanies.toLocaleString("en-GB")} for residency “${residency}”. Companies House does not index officers/PSCs globally by country of residence — use Scan next batch or pair Residency with SIC codes (e.g. 68100,68209) or company numbers.`,
+          );
+        } else {
+          notices.push(
+            `No candidate companies were returned to scan for residency “${residency}”. Try pairing Residency with SIC codes (e.g. 68100,68209) or company numbers.`,
+          );
+        }
+        if (scanResult.stoppedForRateLimit) {
+          notices.push(
+            "Stopped early to protect your remaining 5-minute API rate budget.",
+          );
+        }
+
+        return {
+          ok: true,
+          mode: "live",
+          searchMode: "companies",
+          queryKind: "advanced",
+          queryDescription: describeCompanySearch({
+            q,
+            residency,
+            sicCodes,
+            companyType,
+            status,
+          }),
+          items: scanResult.items,
+          people: scanResult.people,
+          paginationUnit: "scan",
+          failedCompanies: collectFailedCompanies(scanResult.items),
+          pagination: buildPaginationMeta({
+            requestedPage: 1,
+            pageSize,
+            totalResults: scanResult.people.length,
+          }),
+          scan: scanMeta,
+          requestsUsed: Math.max(0, rateAfter.used - rateBefore.used),
+          rateLimit: {
+            limit: rateAfter.limit,
+            windowSeconds: rateAfter.windowSeconds,
+            used: rateAfter.used,
+            remaining: rateAfter.remaining,
+          },
+          fetchedAt: now.toISOString(),
+          notice: notices.join(" "),
+        };
+      }
+
       const maxStart = ADVANCED_SEARCH_MAX_RESULTS - pageSize;
       const clampedStart = Math.min(
         Math.max(0, (requestedPage - 1) * pageSize),
@@ -968,7 +1494,6 @@ export async function searchDirectorsByCompanies(
         company_status: status === "active" ? "active" : undefined,
         company_type: companyType || undefined,
         sic_codes: sicCodes.length ? sicCodes.join(",") : undefined,
-        location: location || undefined,
         start_index: clampedStart,
         size: pageSize,
       };
@@ -1028,13 +1553,15 @@ export async function searchDirectorsByCompanies(
         queryKind: "advanced",
         queryDescription: describeCompanySearch({
           q,
-          location,
           sicCodes,
           companyType,
           status,
         }),
         items,
-        people: buildDirectoryPeopleRows(items, { peopleStatus, peopleView }),
+        people: buildDirectoryPeopleRows(items, {
+          peopleStatus,
+          peopleView,
+        }),
         paginationUnit: "companies",
         failedCompanies: collectFailedCompanies(items),
         pagination,
@@ -1051,6 +1578,90 @@ export async function searchDirectorsByCompanies(
     }
 
     // Path 3: Standard company search (/search/companies)
+    if (isResidencyScan) {
+      const maxStart = STANDARD_SEARCH_MAX_RESULTS - MAX_RESIDENCY_SCAN_COMPANIES;
+      const clampedScanOffset = Math.min(scanOffset, maxStart);
+
+      const searchRes = await searchCompanies({
+        q,
+        items_per_page: MAX_RESIDENCY_SCAN_COMPANIES,
+        start_index: clampedScanOffset,
+        restrictions: status === "active" ? "active-companies" : undefined,
+      });
+      const rawItems = searchRes.items ?? [];
+      const totalCandidateCompanies = searchRes.total_results ?? rawItems.length;
+
+      const seeds: SeedCompany[] = rawItems
+        .filter((item) => Boolean(item.company_number?.trim()))
+        .map((item) => ({
+          companyNumber: item.company_number!.trim(),
+          companyName: item.title ?? item.company_name ?? null,
+          companyStatus: item.company_status ?? null,
+          companyType: item.company_type ?? null,
+          incorporatedAt: item.date_of_creation ?? null,
+          registeredOffice:
+            item.address_snippet ?? addressToString(item.address) ?? null,
+          sicCodes: [],
+        }));
+
+      const scanResult = await scanCompanyDirectoryForResidency(seeds, {
+        fetchProfile: false,
+        targetPeopleCount: pageSize,
+        peopleStatus,
+        peopleView,
+        residency,
+      });
+      const rateAfter = getRateLimitStatus();
+
+      const scanMeta = buildScanPaginationMeta({
+        scanOffset: clampedScanOffset,
+        companiesScanned: scanResult.companiesScanned,
+        totalCandidateCompanies,
+        maxReachable: STANDARD_SEARCH_MAX_RESULTS,
+        matchedCount: scanResult.people.length,
+        stoppedForRateLimit: scanResult.stoppedForRateLimit,
+      });
+
+      const notices: string[] = [];
+      if (scanMeta.companiesScanned > 0) {
+        notices.push(
+          `Scanned companies ${scanMeta.scannedFrom}–${scanMeta.scannedTo} of ${totalCandidateCompanies.toLocaleString("en-GB")} matching “${q}” for residency “${residency}”.`,
+        );
+      }
+      if (scanResult.stoppedForRateLimit) {
+        notices.push(
+          "Stopped early to protect your remaining 5-minute API rate budget.",
+        );
+      }
+
+      return {
+        ok: true,
+        mode: "live",
+        searchMode: "companies",
+        queryKind: "company-search",
+        queryDescription: describeCompanySearch({ q, residency, status }),
+        items: scanResult.items,
+        people: scanResult.people,
+        paginationUnit: "scan",
+        failedCompanies: collectFailedCompanies(scanResult.items),
+        pagination: buildPaginationMeta({
+          requestedPage: 1,
+          pageSize,
+          totalResults: scanResult.people.length,
+        }),
+        scan: scanMeta,
+        requestsUsed: Math.max(0, rateAfter.used - rateBefore.used),
+        rateLimit: {
+          limit: rateAfter.limit,
+          windowSeconds: rateAfter.windowSeconds,
+          used: rateAfter.used,
+          remaining: rateAfter.remaining,
+        },
+        fetchedAt: now.toISOString(),
+        notice: notices.length ? notices.join(" ") : undefined,
+      };
+    }
+
     const maxStart = STANDARD_SEARCH_MAX_RESULTS - pageSize;
     const clampedStart = Math.min(
       Math.max(0, (requestedPage - 1) * pageSize),
@@ -1094,7 +1705,7 @@ export async function searchDirectorsByCompanies(
     const notices: string[] = [];
     if (pagination.isCapped) {
       notices.push(
-        `Companies House returned ${totalResults.toLocaleString("en-GB")} matches; standard search pagination is capped at the first ${STANDARD_SEARCH_MAX_RESULTS.toLocaleString("en-GB")} results. Add a location, SIC code or company type to refine.`,
+        `Companies House returned ${totalResults.toLocaleString("en-GB")} matches; standard search pagination is capped at the first ${STANDARD_SEARCH_MAX_RESULTS.toLocaleString("en-GB")} results. Add a SIC code or company type to refine.`,
       );
     }
     const skippedCount = items.filter(
@@ -1113,7 +1724,10 @@ export async function searchDirectorsByCompanies(
       queryKind: "company-search",
       queryDescription: describeCompanySearch({ q, status }),
       items,
-      people: buildDirectoryPeopleRows(items, { peopleStatus, peopleView }),
+      people: buildDirectoryPeopleRows(items, {
+        peopleStatus,
+        peopleView,
+      }),
       paginationUnit: "companies",
       failedCompanies: collectFailedCompanies(items),
       pagination,

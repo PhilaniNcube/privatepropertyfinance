@@ -1,0 +1,282 @@
+import { createClient, type Client } from "@libsql/client";
+
+export type PscSyncRunSummary = {
+  id: string;
+  scope: string;
+  status: string;
+  snapshotDate: string | null;
+  companiesLoaded: number;
+  pscsScanned: number;
+  pscsMatched: number;
+  rowsUpserted: number;
+  rowsUnchanged: number;
+  rowsPruned: number;
+  lastError: string | null;
+  startedAt: string;
+  completedAt: string | null;
+};
+
+export type PscIndexStatus = {
+  available: boolean;
+  totalPscs: number;
+  nonUkPscs: number;
+  ukPscs: number;
+  propertyPscs: number;
+  latestRun: PscSyncRunSummary | null;
+};
+
+type GlobalLibsqlState = {
+  clients?: Map<string, Client>;
+  schemaReadyUrls?: Set<string>;
+  statusCache?: {
+    at: number;
+    value: PscIndexStatus;
+  };
+};
+
+const globalState = globalThis as unknown as {
+  __ppfPscLibsql?: GlobalLibsqlState;
+};
+
+function getGlobalState(): GlobalLibsqlState {
+  if (!globalState.__ppfPscLibsql) {
+    globalState.__ppfPscLibsql = {
+      clients: new Map(),
+      schemaReadyUrls: new Set(),
+    };
+  }
+  return globalState.__ppfPscLibsql;
+}
+
+export function resolveTursoUrl(overrideUrl?: string): string {
+  return (
+    overrideUrl?.trim() ||
+    process.env.TURSO_DATABASE_URL?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    "file:./local.db"
+  );
+}
+
+export function getTursoClient(overrideUrl?: string): Client {
+  const url = resolveTursoUrl(overrideUrl);
+  const state = getGlobalState();
+  const existing = state.clients?.get(url);
+  if (existing) return existing;
+
+  const authToken = overrideUrl
+    ? undefined
+    : process.env.TURSO_AUTH_TOKEN?.trim() ||
+      process.env.DATABASE_AUTH_TOKEN?.trim() ||
+      undefined;
+
+  const client = createClient({
+    url,
+    authToken,
+  });
+
+  state.clients?.set(url, client);
+  return client;
+}
+
+export function closeTursoClient(overrideUrl?: string): void {
+  const state = getGlobalState();
+  if (!state.clients) return;
+
+  if (overrideUrl) {
+    const url = resolveTursoUrl(overrideUrl);
+    const client = state.clients.get(url);
+    if (client) {
+      client.close();
+      state.clients.delete(url);
+      state.schemaReadyUrls?.delete(url);
+    }
+    return;
+  }
+
+  for (const [url, client] of state.clients.entries()) {
+    client.close();
+    state.clients.delete(url);
+    state.schemaReadyUrls?.delete(url);
+  }
+}
+
+export function invalidatePscIndexStatusCache(): void {
+  const state = getGlobalState();
+  state.statusCache = undefined;
+}
+
+const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS ch_psc_directory (
+    id TEXT PRIMARY KEY,
+    row_hash TEXT NOT NULL,
+    company_number TEXT NOT NULL,
+    company_name TEXT,
+    company_status TEXT,
+    company_type TEXT,
+    sic_codes TEXT,
+    name TEXT NOT NULL,
+    name_normalized TEXT NOT NULL,
+    kind TEXT,
+    country_of_residence TEXT,
+    country_normalized TEXT,
+    nationality TEXT,
+    nationality_normalized TEXT,
+    is_non_uk INTEGER NOT NULL DEFAULT 0,
+    dob_month INTEGER,
+    dob_year INTEGER,
+    natures_of_control TEXT,
+    identification_summary TEXT,
+    notified_on TEXT,
+    is_property_sic INTEGER NOT NULL DEFAULT 0,
+    last_seen_run_id TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_country_idx ON ch_psc_directory (country_normalized)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_nationality_idx ON ch_psc_directory (nationality_normalized)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_non_uk_country_idx ON ch_psc_directory (is_non_uk, country_normalized)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_company_num_idx ON ch_psc_directory (company_number)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_company_type_idx ON ch_psc_directory (company_type)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_name_norm_idx ON ch_psc_directory (name_normalized)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_prop_non_uk_idx ON ch_psc_directory (is_property_sic, is_non_uk)`,
+  `CREATE INDEX IF NOT EXISTS ch_psc_dir_run_idx ON ch_psc_directory (last_seen_run_id)`,
+  `CREATE TABLE IF NOT EXISTS ch_sync_runs (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    status TEXT NOT NULL,
+    snapshot_date TEXT,
+    companies_loaded INTEGER NOT NULL DEFAULT 0,
+    pscs_scanned INTEGER NOT NULL DEFAULT 0,
+    pscs_matched INTEGER NOT NULL DEFAULT 0,
+    rows_upserted INTEGER NOT NULL DEFAULT 0,
+    rows_unchanged INTEGER NOT NULL DEFAULT 0,
+    rows_pruned INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    started_at TEXT NOT NULL,
+    completed_at TEXT
+  )`,
+];
+
+export async function ensurePscIndexSchema(
+  client?: Client,
+  cacheKey?: string,
+): Promise<void> {
+  const targetClient = client ?? getTursoClient();
+  const key = cacheKey ?? (client ? undefined : resolveTursoUrl());
+  const state = getGlobalState();
+
+  if (key && state.schemaReadyUrls?.has(key)) {
+    return;
+  }
+
+  await targetClient.batch(SCHEMA_STATEMENTS, "write");
+
+  if (key) {
+    state.schemaReadyUrls?.add(key);
+  }
+}
+
+const STATUS_CACHE_TTL_MS = 60_000;
+
+export async function getPscIndexStatus(options?: {
+  bypassCache?: boolean;
+  client?: Client;
+}): Promise<PscIndexStatus> {
+  const useDefaultCache = !options?.client && !options?.bypassCache;
+  const state = getGlobalState();
+  if (
+    useDefaultCache &&
+    state.statusCache &&
+    Date.now() - state.statusCache.at < STATUS_CACHE_TTL_MS
+  ) {
+    return state.statusCache.value;
+  }
+
+  const client = options?.client ?? getTursoClient();
+
+  try {
+    const tableCheck = await client.execute(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ch_psc_directory', 'ch_sync_runs')`,
+    );
+    const tables = new Set(tableCheck.rows.map((r) => String(r.name)));
+
+    if (!tables.has("ch_psc_directory")) {
+      const empty: PscIndexStatus = {
+        available: false,
+        totalPscs: 0,
+        nonUkPscs: 0,
+        ukPscs: 0,
+        propertyPscs: 0,
+        latestRun: null,
+      };
+      return empty;
+    }
+
+    const countsRes = await client.execute(`
+      SELECT
+        COUNT(*) AS total_pscs,
+        COALESCE(SUM(CASE WHEN is_non_uk = 1 THEN 1 ELSE 0 END), 0) AS non_uk_pscs,
+        COALESCE(SUM(CASE WHEN is_non_uk = 0 THEN 1 ELSE 0 END), 0) AS uk_pscs,
+        COALESCE(SUM(CASE WHEN is_property_sic = 1 THEN 1 ELSE 0 END), 0) AS property_pscs
+      FROM ch_psc_directory
+    `);
+
+    const countRow = countsRes.rows[0];
+    const totalPscs = Number(countRow?.total_pscs ?? 0);
+    const nonUkPscs = Number(countRow?.non_uk_pscs ?? 0);
+    const ukPscs = Number(countRow?.uk_pscs ?? 0);
+    const propertyPscs = Number(countRow?.property_pscs ?? 0);
+
+    let latestRun: PscSyncRunSummary | null = null;
+    if (tables.has("ch_sync_runs")) {
+      const runRes = await client.execute(`
+        SELECT
+          id, scope, status, snapshot_date, companies_loaded,
+          pscs_scanned, pscs_matched, rows_upserted, rows_unchanged,
+          rows_pruned, last_error, started_at, completed_at
+        FROM ch_sync_runs
+        ORDER BY started_at DESC
+        LIMIT 1
+      `);
+      const row = runRes.rows[0];
+      if (row) {
+        latestRun = {
+          id: String(row.id),
+          scope: String(row.scope),
+          status: String(row.status),
+          snapshotDate: row.snapshot_date ? String(row.snapshot_date) : null,
+          companiesLoaded: Number(row.companies_loaded ?? 0),
+          pscsScanned: Number(row.pscs_scanned ?? 0),
+          pscsMatched: Number(row.pscs_matched ?? 0),
+          rowsUpserted: Number(row.rows_upserted ?? 0),
+          rowsUnchanged: Number(row.rows_unchanged ?? 0),
+          rowsPruned: Number(row.rows_pruned ?? 0),
+          lastError: row.last_error ? String(row.last_error) : null,
+          startedAt: String(row.started_at),
+          completedAt: row.completed_at ? String(row.completed_at) : null,
+        };
+      }
+    }
+
+    const value: PscIndexStatus = {
+      available: true,
+      totalPscs,
+      nonUkPscs,
+      ukPscs,
+      propertyPscs,
+      latestRun,
+    };
+
+    if (useDefaultCache) {
+      state.statusCache = { at: Date.now(), value };
+    }
+    return value;
+  } catch {
+    return {
+      available: false,
+      totalPscs: 0,
+      nonUkPscs: 0,
+      ukPscs: 0,
+      propertyPscs: 0,
+      latestRun: null,
+    };
+  }
+}

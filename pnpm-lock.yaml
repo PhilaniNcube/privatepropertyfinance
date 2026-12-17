@@ -15,6 +15,9 @@ importers:
       '@hookform/resolvers':
         specifier: ^3.9.1
         version: 3.10.0(react-hook-form@7.69.0(react@19.3.1))
+      '@libsql/client':
+        specifier: 0.14.0
+        version: 0.14.0
       '@next/third-parties':
         specifier: 16.5.1
         version: 16.5.1(next@16.5.1(@babel/core@7.24.5)(@types/node@20.19.27)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.77.4))(react@19.3.1)
@@ -8435,7 +8438,7 @@ snapshots:
   '@libsql/isomorphic-ws@0.1.5':
     dependencies:
       '@types/ws': 8.18.2
-      ws: 8.18.3
+      ws: 8.23.2
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate

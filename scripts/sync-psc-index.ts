@@ -1,0 +1,55 @@
+import dotenv from "dotenv";
+import path from "node:path";
+import { closeTursoClient } from "../lib/leads/psc-index-db";
+import { runFullPscSync, type PscSyncScope } from "../lib/leads/psc-sync";
+
+dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
+dotenv.config({ path: path.resolve(process.cwd(), ".env") });
+
+function parseArgs(argv: string[]): {
+  scope?: PscSyncScope;
+  maxCompanyParts?: number;
+  maxPscParts?: number;
+  dryRun: boolean;
+} {
+  let scope: PscSyncScope | undefined;
+  let maxCompanyParts: number | undefined;
+  let maxPscParts: number | undefined;
+  let dryRun = false;
+
+  for (const arg of argv) {
+    if (arg.startsWith("--scope=")) {
+      const value = arg.slice("--scope=".length);
+      if (value === "all" || value === "property-and-overseas") {
+        scope = value;
+      }
+    } else if (arg.startsWith("--max-company-parts=")) {
+      const num = Number(arg.slice("--max-company-parts=".length));
+      if (Number.isFinite(num) && num > 0) maxCompanyParts = Math.floor(num);
+    } else if (arg.startsWith("--max-psc-parts=")) {
+      const num = Number(arg.slice("--max-psc-parts=".length));
+      if (Number.isFinite(num) && num > 0) maxPscParts = Math.floor(num);
+    } else if (arg === "--dry-run") {
+      dryRun = true;
+    }
+  }
+
+  return { scope, maxCompanyParts, maxPscParts, dryRun };
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  console.log("Starting Companies House → Turso PSC index sync...", args);
+  try {
+    const result = await runFullPscSync(args);
+    console.log("PSC sync completed:", JSON.stringify(result, null, 2));
+  } finally {
+    closeTursoClient();
+  }
+}
+
+main().catch((error) => {
+  console.error("PSC sync failed:", error);
+  closeTursoClient();
+  process.exit(1);
+});

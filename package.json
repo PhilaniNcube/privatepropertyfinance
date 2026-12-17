@@ -13,10 +13,12 @@
     "generate:importmap": "node ./node_modules/payload/bin.js generate:importmap --disable-transpile",
     "db:migrate": "node ./node_modules/payload/bin.js migrate --disable-transpile",
     "db:migrate:create": "node ./node_modules/payload/bin.js migrate:create --disable-transpile",
-    "seed": "node payload/seed.ts"
+    "seed": "node payload/seed.ts",
+    "sync:psc": "tsx scripts/sync-psc-index.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
+    "@libsql/client": "0.14.0",
     "@next/third-parties": "16.5.1",
     "@payloadcms/db-sqlite": "^3.96.0",
     "@payloadcms/email-resend": "3.96.0",

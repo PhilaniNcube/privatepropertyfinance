@@ -19,7 +19,8 @@ import {
   getRateLimitStatus,
   isCompaniesHouseConfigured,
 } from "@/lib/companies-house/client";
-import { FINANCE_LINE_LABELS, formatDateUk } from "@/lib/leads/format";
+import { getPscIndexStatus } from "@/lib/leads/psc-index-db";
+import { FINANCE_LINE_LABELS, formatDateTimeUk, formatDateUk } from "@/lib/leads/format";
 import { getLeadSettings, getLeads } from "@/lib/leads/store";
 import { buttonClassName } from "@/components/leads/button-styles";
 import { SettingsForm } from "@/components/leads/settings-form";
@@ -34,6 +35,7 @@ export default async function LeadsSettingsPage() {
   const user = await requireLeadUser();
   const { settings, persisted } = await getLeadSettings();
   const leads = await getLeads();
+  const pscIndex = await getPscIndexStatus();
   const mode = isCompaniesHouseConfigured() ? "live" : "demo";
   const rate = getRateLimitStatus();
   const suppressed = leads.filter((lead) => lead.status === "suppressed");
@@ -146,6 +148,88 @@ export default async function LeadsSettingsPage() {
                   flag so demo samples are never confused with live filings.
                 </p>
               </div>
+            )}
+          </Panel>
+
+          <Panel
+            eyebrow="Turso bulk index"
+            title="Companies House PSC Directory"
+            action={
+              <Pill tone={pscIndex.totalPscs > 0 ? "positive" : "warning"}>
+                {pscIndex.totalPscs > 0 ? "Indexed" : "Not synced yet"}
+              </Pill>
+            }
+          >
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="border border-line bg-[#FAFBF9] p-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/45">
+                  Total active PSCs
+                </p>
+                <p className="mt-2 text-lg font-semibold text-ppf-green tabular-nums">
+                  {pscIndex.totalPscs.toLocaleString("en-GB")}
+                </p>
+              </div>
+              <div className="border border-line bg-[#FAFBF9] p-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/45">
+                  Non-UK resident
+                </p>
+                <p className="mt-2 text-lg font-semibold text-ppf-green tabular-nums">
+                  {pscIndex.nonUkPscs.toLocaleString("en-GB")}
+                </p>
+              </div>
+              <div className="border border-line bg-[#FAFBF9] p-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/45">
+                  UK property / dev SIC
+                </p>
+                <p className="mt-2 text-lg font-semibold text-ppf-green tabular-nums">
+                  {pscIndex.ukPscs.toLocaleString("en-GB")}
+                </p>
+              </div>
+              <div className="border border-line bg-[#FAFBF9] p-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/45">
+                  Weekly refresh
+                </p>
+                <p className="mt-2 text-sm font-semibold text-ppf-green">
+                  Sundays 04:00 UTC
+                </p>
+                <p className="mt-0.5 text-[11px] text-ink/55">
+                  GitHub Actions diff-sync
+                </p>
+              </div>
+            </div>
+
+            {pscIndex.latestRun ? (
+              <p className="mt-4 text-[12px] leading-relaxed text-ink/65">
+                Latest sync (<span className="font-semibold">{pscIndex.latestRun.status}</span> ·{" "}
+                {pscIndex.latestRun.scope}):{" "}
+                {pscIndex.latestRun.rowsUpserted.toLocaleString("en-GB")} upserted,{" "}
+                {pscIndex.latestRun.rowsUnchanged.toLocaleString("en-GB")} unchanged,{" "}
+                {pscIndex.latestRun.rowsPruned.toLocaleString("en-GB")} pruned
+                {pscIndex.latestRun.completedAt
+                  ? ` · finished ${formatDateTimeUk(pscIndex.latestRun.completedAt)}`
+                  : ""}
+                .
+              </p>
+            ) : (
+              <p className="mt-4 text-[12px] leading-relaxed text-ink/65">
+                No bulk sync run recorded yet. Add{" "}
+                <code className="rounded bg-[#F4F5F2] px-1 py-0.5 text-[11px]">
+                  TURSO_DATABASE_URL
+                </code>{" "}
+                and{" "}
+                <code className="rounded bg-[#F4F5F2] px-1 py-0.5 text-[11px]">
+                  TURSO_AUTH_TOKEN
+                </code>{" "}
+                to your GitHub repository secrets to run the weekly{" "}
+                <code className="rounded bg-[#F4F5F2] px-1 py-0.5 text-[11px]">
+                  .github/workflows/refresh-psc-index.yml
+                </code>{" "}
+                workflow, or run{" "}
+                <code className="rounded bg-[#F4F5F2] px-1 py-0.5 text-[11px]">
+                  pnpm sync:psc
+                </code>{" "}
+                locally.
+              </p>
             )}
           </Panel>
 
