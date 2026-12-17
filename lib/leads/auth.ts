@@ -2,6 +2,7 @@ import config from "@payload-config";
 import { getPayload } from "payload";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 
 export type LeadUser = {
   id: number;
@@ -10,7 +11,7 @@ export type LeadUser = {
   role: "admin" | "editor";
 };
 
-export async function getLeadUser(): Promise<LeadUser | null> {
+export const getLeadUser = cache(async (): Promise<LeadUser | null> => {
   const requestHeaders = await headers();
   try {
     const payload = await getPayload({ config });
@@ -32,7 +33,7 @@ export async function getLeadUser(): Promise<LeadUser | null> {
     console.warn("Unable to resolve lead dashboard user:", error);
     return null;
   }
-}
+});
 
 export async function requireLeadUser(): Promise<LeadUser> {
   const user = await getLeadUser();

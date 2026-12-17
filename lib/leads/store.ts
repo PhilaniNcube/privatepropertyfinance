@@ -1,5 +1,6 @@
 import config from "@payload-config";
 import { getPayload } from "payload";
+import { cache } from "react";
 import type { Lead as PayloadLead, LeadSetting } from "@/payload-types";
 import { getPlaybook } from "./playbooks";
 import { normaliseLeadSettings } from "./settings";
@@ -105,31 +106,33 @@ function mapLeadDoc(doc: PayloadLead): SavedLead {
   };
 }
 
-export async function getLeadSettings(): Promise<{
-  settings: LeadFinderSettings;
-  persisted: boolean;
-}> {
-  try {
-    const payload = await getPayloadClient();
-    const global = await payload.findGlobal({
-      slug: "lead-settings",
-      depth: 0,
-    });
-    const typed = global as LeadSetting | null;
-    const hasSavedLenders = Boolean(
-      typed?.bridgingLenders && typed.bridgingLenders.length > 0,
-    );
-    return {
-      settings: normaliseLeadSettings(typed),
-      persisted: hasSavedLenders || Boolean(typed?.updatedAt),
-    };
-  } catch {
-    return {
-      settings: normaliseLeadSettings(null),
-      persisted: false,
-    };
-  }
-}
+export const getLeadSettings = cache(
+  async (): Promise<{
+    settings: LeadFinderSettings;
+    persisted: boolean;
+  }> => {
+    try {
+      const payload = await getPayloadClient();
+      const global = await payload.findGlobal({
+        slug: "lead-settings",
+        depth: 0,
+      });
+      const typed = global as LeadSetting | null;
+      const hasSavedLenders = Boolean(
+        typed?.bridgingLenders && typed.bridgingLenders.length > 0,
+      );
+      return {
+        settings: normaliseLeadSettings(typed),
+        persisted: hasSavedLenders || Boolean(typed?.updatedAt),
+      };
+    } catch {
+      return {
+        settings: normaliseLeadSettings(null),
+        persisted: false,
+      };
+    }
+  },
+);
 
 export async function updateLeadSettings(
   settings: LeadFinderSettings,
@@ -145,7 +148,7 @@ export async function updateLeadSettings(
   });
 }
 
-export async function getLeads(): Promise<SavedLead[]> {
+export const getLeads = cache(async (): Promise<SavedLead[]> => {
   try {
     const payload = await getPayloadClient();
     const result = await payload.find({
@@ -159,7 +162,7 @@ export async function getLeads(): Promise<SavedLead[]> {
     console.warn("Unable to load saved leads:", error);
     return [];
   }
-}
+});
 
 export async function getLeadByCompanyNumber(
   companyNumber: string,
@@ -182,19 +185,26 @@ export async function getSavedLeadIdMap(
   companyNumbers: string[],
 ): Promise<Map<string, number>> {
   const map = new Map<string, number>();
-  if (companyNumbers.length === 0) return map;
+  const unique = Array.from(
+    new Set(companyNumbers.map((num) => num.trim()).filter(Boolean)),
+  );
+  if (unique.length === 0) return map;
   try {
     const payload = await getPayloadClient();
-    for (const number of companyNumbers) {
+    for (let i = 0; i < unique.length; i += 100) {
+      const chunk = unique.slice(i, i + 100);
       const result = await payload.find({
         collection: "leads",
-        where: { companyNumber: { equals: number } },
-        limit: 1,
+        where: { companyNumber: { in: chunk } },
+        limit: chunk.length,
         depth: 0,
         select: { companyNumber: true },
       });
-      const doc = result.docs[0];
-      if (doc) map.set(doc.companyNumber, doc.id);
+      for (const doc of result.docs) {
+        if (doc.companyNumber) {
+          map.set(doc.companyNumber, doc.id);
+        }
+      }
     }
   } catch {
     // Ignore lookup errors; results render as unsaved.
@@ -202,19 +212,21 @@ export async function getSavedLeadIdMap(
   return map;
 }
 
-export async function getLeadById(id: number): Promise<SavedLead | null> {
-  try {
-    const payload = await getPayloadClient();
-    const doc = await payload.findByID({
-      collection: "leads",
-      id,
-      depth: 0,
-    });
-    return doc ? mapLeadDoc(doc) : null;
-  } catch {
-    return null;
-  }
-}
+export const getLeadById = cache(
+  async (id: number): Promise<SavedLead | null> => {
+    try {
+      const payload = await getPayloadClient();
+      const doc = await payload.findByID({
+        collection: "leads",
+        id,
+        depth: 0,
+      });
+      return doc ? mapLeadDoc(doc) : null;
+    } catch {
+      return null;
+    }
+  },
+);
 
 function candidateToLeadData(candidate: LeadCandidate) {
   const lenderMatches = Array.from(

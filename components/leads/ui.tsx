@@ -285,6 +285,15 @@ export function EmptyState({
   );
 }
 
+export function Skeleton({ className }: { className?: string }) {
+  return (
+    <div
+      className={cn("animate-pulse rounded-[2px] bg-ink/[0.07]", className)}
+      aria-hidden="true"
+    />
+  );
+}
+
 export const inputClass =
   "h-9 w-full rounded-[3px] border border-line bg-white px-3 text-sm text-ink placeholder:text-ink/40 focus:border-ppf-mid focus:outline-none focus:ring-2 focus:ring-ppf-mid/20";
 
