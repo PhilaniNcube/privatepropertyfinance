@@ -1,115 +1,209 @@
-import { once } from "node:events";
-import readline from "node:readline";
-import { PassThrough, type Readable } from "node:stream";
+import { Readable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import zlib from "node:zlib";
 
 const LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
 
+/**
+ * Streams text lines from the first entry of a ZIP archive without loading the
+ * archive into memory. Uses a strictly pull-driven reader so initial header/data
+ * chunks are never dropped before iteration starts.
+ */
 export async function* createZipFirstEntryLineIterator(
   source: Readable,
 ): AsyncIterable<string> {
-  const compressedStream = new PassThrough();
-  let headerParsed = false;
-  let headerBuffer: Buffer = Buffer.alloc(0);
-  let decompressor: PassThrough | zlib.InflateRaw | null = null;
-  const readerRef: { current: readline.Interface | null } = { current: null };
-  let pumpError: Error | null = null;
-  let decompressorEnded = false;
+  const sourceIter = source[Symbol.asyncIterator]();
+  let compressedSource: Readable | null = null;
+  let inflater: zlib.InflateRaw | null = null;
 
-  const parseHeaderAndStart = () => {
-    if (headerBuffer.length < 30) return false;
-    const signature = headerBuffer.readUInt32LE(0);
-    if (signature !== LOCAL_FILE_HEADER_SIGNATURE) {
-      throw new Error(
-        `Invalid ZIP local file header signature: 0x${signature.toString(16)}`,
-      );
-    }
-    const method = headerBuffer.readUInt16LE(8);
-    const fileNameLen = headerBuffer.readUInt16LE(26);
-    const extraLen = headerBuffer.readUInt16LE(28);
-    const dataOffset = 30 + fileNameLen + extraLen;
-    if (headerBuffer.length < dataOffset) return false;
+  try {
+    let headerBuffer: Buffer = Buffer.alloc(0);
+    let parsedHeader: {
+      flags: number;
+      method: number;
+      compressedSize: number;
+      dataOffset: number;
+    } | null = null;
 
-    if (method === 8) {
-      decompressor = zlib.createInflateRaw();
-    } else if (method === 0) {
-      decompressor = new PassThrough();
-    } else {
-      throw new Error(`Unsupported ZIP compression method: ${method}`);
-    }
-
-    decompressor.on("end", () => {
-      decompressorEnded = true;
-    });
-    decompressor.on("error", (err) => {
-      if (!decompressorEnded) {
-        pumpError = err;
+    while (!parsedHeader) {
+      const { value, done } = await sourceIter.next();
+      if (done) {
+        throw new Error(
+          "ZIP stream ended before a complete local file header arrived.",
+        );
       }
-    });
 
-    compressedStream.pipe(decompressor);
-    readerRef.current = readline.createInterface({
-      input: decompressor,
-      crlfDelay: Infinity,
-    });
+      const chunk = Buffer.isBuffer(value)
+        ? value
+        : Buffer.from(value as Uint8Array);
+      headerBuffer =
+        headerBuffer.length === 0
+          ? chunk
+          : Buffer.concat([headerBuffer, chunk]);
 
-    const remainder = headerBuffer.subarray(dataOffset);
-    headerBuffer = Buffer.alloc(0);
-    headerParsed = true;
-    if (remainder.length > 0) {
-      compressedStream.write(remainder);
+      if (headerBuffer.length < 30) continue;
+
+      const signature = headerBuffer.readUInt32LE(0);
+      if (signature !== LOCAL_FILE_HEADER_SIGNATURE) {
+        throw new Error(
+          `Invalid ZIP local file header signature: 0x${signature.toString(16)}`,
+        );
+      }
+
+      const flags = headerBuffer.readUInt16LE(6);
+      const method = headerBuffer.readUInt16LE(8);
+      const compressedSize = headerBuffer.readUInt32LE(18);
+      const fileNameLen = headerBuffer.readUInt16LE(26);
+      const extraLen = headerBuffer.readUInt16LE(28);
+      const dataOffset = 30 + fileNameLen + extraLen;
+
+      if (headerBuffer.length < dataOffset) continue;
+
+      if (method !== 8 && method !== 0) {
+        throw new Error(`Unsupported ZIP compression method: ${method}`);
+      }
+
+      parsedHeader = { flags, method, compressedSize, dataOffset };
     }
-    return true;
-  };
 
-  const pumpPromise = (async () => {
-    try {
-      for await (const rawChunk of source) {
-        if (decompressorEnded) break;
-        const chunk = Buffer.isBuffer(rawChunk)
-          ? rawChunk
-          : Buffer.from(rawChunk as Uint8Array);
+    const { flags, method, compressedSize, dataOffset } = parsedHeader;
+    const boundedStoredLength =
+      method === 0 && (flags & 0x08) === 0 && compressedSize > 0
+        ? compressedSize
+        : null;
 
-        if (!headerParsed) {
-          headerBuffer =
-            headerBuffer.length === 0
-              ? chunk
-              : Buffer.concat([headerBuffer, chunk]);
-          if (!parseHeaderAndStart()) {
-            continue;
-          }
-        } else if (!compressedStream.write(chunk)) {
-          await once(compressedStream, "drain");
+    let pendingRemainder: Buffer | null = headerBuffer.subarray(dataOffset);
+    let bytesPushed = 0;
+    let pumping = false;
+    let eofReached = false;
+
+    const pushSlice = (stream: Readable, buf: Buffer): boolean => {
+      if (buf.length === 0) return true;
+      if (boundedStoredLength !== null) {
+        const remaining = boundedStoredLength - bytesPushed;
+        if (remaining <= 0) {
+          eofReached = true;
+          stream.push(null);
+          return false;
         }
+        const slice = buf.length > remaining ? buf.subarray(0, remaining) : buf;
+        bytesPushed += slice.length;
+        const canContinue = stream.push(slice);
+        if (bytesPushed >= boundedStoredLength) {
+          eofReached = true;
+          stream.push(null);
+          return false;
+        }
+        return canContinue;
       }
-      if (!headerParsed) {
-        throw new Error("ZIP stream ended before a complete file header arrived.");
-      }
-      compressedStream.end();
-    } catch (error) {
-      pumpError = error instanceof Error ? error : new Error(String(error));
-      compressedStream.destroy(pumpError);
+
+      bytesPushed += buf.length;
+      return stream.push(buf);
+    };
+
+    compressedSource = new Readable({
+      read() {
+        if (pumping || eofReached) return;
+        pumping = true;
+
+        void (async () => {
+          try {
+            if (pendingRemainder && pendingRemainder.length > 0) {
+              const rem = pendingRemainder;
+              pendingRemainder = null;
+              if (!pushSlice(this, rem)) {
+                return;
+              }
+            } else {
+              pendingRemainder = null;
+            }
+
+            while (!eofReached) {
+              if (this.destroyed) {
+                eofReached = true;
+                return;
+              }
+              const { value, done } = await sourceIter.next();
+              if (this.destroyed) {
+                eofReached = true;
+                return;
+              }
+              if (done) {
+                eofReached = true;
+                this.push(null);
+                return;
+              }
+              const nextChunk = Buffer.isBuffer(value)
+                ? value
+                : Buffer.from(value as Uint8Array);
+              if (!pushSlice(this, nextChunk)) {
+                return;
+              }
+            }
+          } catch (error) {
+            this.destroy(
+              error instanceof Error ? error : new Error(String(error)),
+            );
+          } finally {
+            pumping = false;
+          }
+        })();
+      },
+    });
+
+    let outputStream: Readable = compressedSource;
+    if (method === 8) {
+      inflater = zlib.createInflateRaw();
+      const activeInflater = inflater;
+      compressedSource.on("error", (err) => {
+        activeInflater.destroy(err);
+      });
+      compressedSource.pipe(activeInflater);
+      outputStream = activeInflater;
     }
-  })();
 
-  // Wait until the header is parsed (or pump errors out) before reading lines.
-  while (!headerParsed && !pumpError) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  if (pumpError) {
-    throw pumpError;
-  }
-  if (!readerRef.current) {
-    throw new Error("ZIP line reader failed to initialize.");
-  }
+    const decoder = new StringDecoder("utf8");
+    let pendingText = "";
 
-  for await (const line of readerRef.current) {
-    yield line;
-  }
+    for await (const rawChunk of outputStream) {
+      const buf = Buffer.isBuffer(rawChunk)
+        ? rawChunk
+        : Buffer.from(rawChunk as Uint8Array);
+      pendingText += decoder.write(buf);
 
-  await pumpPromise;
-  if (pumpError) {
-    throw pumpError;
+      let searchStart = 0;
+      let newlineIdx = pendingText.indexOf("\n", searchStart);
+      while (newlineIdx !== -1) {
+        let line = pendingText.slice(searchStart, newlineIdx);
+        if (line.endsWith("\r")) {
+          line = line.slice(0, -1);
+        }
+        yield line;
+        searchStart = newlineIdx + 1;
+        newlineIdx = pendingText.indexOf("\n", searchStart);
+      }
+      if (searchStart > 0) {
+        pendingText = pendingText.slice(searchStart);
+      }
+    }
+
+    pendingText += decoder.end();
+    if (pendingText.length > 0) {
+      if (pendingText.endsWith("\r")) {
+        pendingText = pendingText.slice(0, -1);
+      }
+      if (pendingText.length > 0) {
+        yield pendingText;
+      }
+    }
+  } finally {
+    if (inflater && !inflater.destroyed) {
+      inflater.destroy();
+    }
+    if (compressedSource && !compressedSource.destroyed) {
+      compressedSource.destroy();
+    }
+    await sourceIter.return?.().catch(() => {});
   }
 }
 

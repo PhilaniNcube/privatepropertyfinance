@@ -1,9 +1,11 @@
 import { createClient, type Client } from "@libsql/client";
 import crypto from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { isNonUkLocation, joinAddressParts, normalizePersonName } from "./format";
 import {
@@ -45,34 +47,114 @@ const TURSO_UPSERT_ROWS_PER_STMT = 40;
 const TURSO_STMTS_PER_BATCH = 10;
 const LOOKUP_BATCH_SIZE = 400;
 
+class RetryableHttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function collectErrorText(error: unknown, seen = new Set<unknown>()): string {
+  if (!error || typeof error !== "object") {
+    return String(error ?? "");
+  }
+  if (seen.has(error)) return "";
+  seen.add(error);
+
+  const rec = error as {
+    message?: unknown;
+    code?: unknown;
+    cause?: unknown;
+  };
+  const parts: string[] = [];
+  if (typeof rec.code === "string") parts.push(rec.code);
+  if (typeof rec.message === "string") parts.push(rec.message);
+  if (rec.cause) parts.push(collectErrorText(rec.cause, seen));
+  return parts.join(" ");
+}
+
+function isRetryableError(error: unknown): boolean {
+  if (error instanceof RetryableHttpError) {
+    return error.status === 429 || error.status >= 500;
+  }
+  const text = collectErrorText(error).toLowerCase();
+  return (
+    text.includes("econnreset") ||
+    text.includes("etimedout") ||
+    text.includes("epipe") ||
+    text.includes("econnrefused") ||
+    text.includes("enotfound") ||
+    text.includes("eai_again") ||
+    text.includes("und_err_") ||
+    text.includes("fetch failed") ||
+    text.includes("terminated") ||
+    text.includes("socket") ||
+    text.includes("premature close")
+  );
+}
+
+async function withRetry<T>(
+  label: string,
+  fn: () => Promise<T>,
+  options: {
+    maxAttempts: number;
+    baseDelayMs: number;
+    onRetry?: (attempt: number, maxAttempts: number, error: unknown, delayMs: number) => void;
+  },
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= options.maxAttempts; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      if (attempt >= options.maxAttempts || !isRetryableError(error)) {
+        throw error;
+      }
+      const delayMs = options.baseDelayMs * Math.pow(2, attempt - 1);
+      if (options.onRetry) {
+        options.onRetry(attempt, options.maxAttempts, error, delayMs);
+      } else {
+        console.warn(
+          `[Retry ${attempt}/${options.maxAttempts - 1}] ${label} failed (${collectErrorText(error)}); retrying in ${delayMs}ms...`,
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastError;
+}
+
 export async function discoverBulkSnapshotUrls(): Promise<{
   companyUrls: string[];
   pscUrls: string[];
   snapshotDate: string | null;
 }> {
-  const [companyRes, pscRes] = await Promise.all([
-    fetch(COMPANY_OUTPUT_PAGE, {
-      headers: { "User-Agent": "PrivatePropertyFinance-LeadFinder/1.0" },
-    }),
-    fetch(PSC_DATA_PAGE, {
-      headers: { "User-Agent": "PrivatePropertyFinance-LeadFinder/1.0" },
-    }),
-  ]);
-
-  if (!companyRes.ok) {
-    throw new Error(
-      `Failed to fetch Companies House company snapshot index (HTTP ${companyRes.status}).`,
+  const fetchPage = (url: string, label: string) =>
+    withRetry(
+      `Fetch ${label}`,
+      async () => {
+        const res = await fetch(url, {
+          headers: { "User-Agent": "PrivatePropertyFinance-LeadFinder/1.0" },
+        });
+        if (res.status === 429 || res.status >= 500) {
+          throw new RetryableHttpError(
+            `Failed to fetch ${label} (HTTP ${res.status}).`,
+            res.status,
+          );
+        }
+        if (!res.ok) {
+          throw new Error(`Failed to fetch ${label} (HTTP ${res.status}).`);
+        }
+        return res.text();
+      },
+      { maxAttempts: 4, baseDelayMs: 1500 },
     );
-  }
-  if (!pscRes.ok) {
-    throw new Error(
-      `Failed to fetch Companies House PSC snapshot index (HTTP ${pscRes.status}).`,
-    );
-  }
 
   const [companyHtml, pscHtml] = await Promise.all([
-    companyRes.text(),
-    pscRes.text(),
+    fetchPage(COMPANY_OUTPUT_PAGE, "Companies House company snapshot index"),
+    fetchPage(PSC_DATA_PAGE, "Companies House PSC snapshot index"),
   ]);
 
   const companyMatches: Array<{ url: string; part: number; date: string }> = [];
@@ -310,17 +392,44 @@ function buildIdentificationSummary(
   return parts.length ? parts.join(" · ") : null;
 }
 
-async function fetchZipLineStream(url: string): Promise<AsyncIterable<string>> {
-  const response = await fetch(url, {
-    headers: { "User-Agent": "PrivatePropertyFinance-LeadFinder/1.0" },
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`Failed to download ${url} (HTTP ${response.status}).`);
-  }
-  const nodeReadable = Readable.fromWeb(
-    response.body as unknown as WebReadableStream<Uint8Array>,
+async function downloadZipToTempFile(
+  url: string,
+  destPath: string,
+  log: (message: string) => void,
+): Promise<void> {
+  await withRetry(
+    `Download ${url}`,
+    async () => {
+      await fs.unlink(destPath).catch(() => {});
+      const response = await fetch(url, {
+        headers: { "User-Agent": "PrivatePropertyFinance-LeadFinder/1.0" },
+      });
+      if (response.status === 429 || response.status >= 500) {
+        throw new RetryableHttpError(
+          `Failed to download ${url} (HTTP ${response.status}).`,
+          response.status,
+        );
+      }
+      if (!response.ok || !response.body) {
+        throw new Error(
+          `Failed to download ${url} (HTTP ${response.status}).`,
+        );
+      }
+      const nodeReadable = Readable.fromWeb(
+        response.body as unknown as WebReadableStream<Uint8Array>,
+      );
+      await pipeline(nodeReadable, createWriteStream(destPath));
+    },
+    {
+      maxAttempts: 5,
+      baseDelayMs: 2000,
+      onRetry: (attempt, maxAttempts, error, delayMs) => {
+        log(
+          `Download error for ${url} (attempt ${attempt}/${maxAttempts}): ${collectErrorText(error)}. Retrying in ${delayMs}ms...`,
+        );
+      },
+    },
   );
-  return createZipFirstEntryLineIterator(nodeReadable);
 }
 
 type StagingCompany = {
@@ -483,7 +592,11 @@ async function upsertTursoPscBatch(
       });
     }
 
-    await tursoClient.batch(statements, "write");
+    await withRetry(
+      `Turso batch upsert (${batchSlice.length} rows)`,
+      () => tursoClient.batch(statements, "write"),
+      { maxAttempts: 4, baseDelayMs: 1500 },
+    );
   }
 }
 
@@ -546,10 +659,15 @@ export async function runFullPscSync(
     let lastId = "";
     let existingTotal = 0;
     while (true) {
-      const pageRes = await tursoClient.execute({
-        sql: `SELECT id, row_hash FROM ch_psc_directory WHERE id > ? ORDER BY id ASC LIMIT 10000`,
-        args: [lastId],
-      });
+      const pageRes = await withRetry(
+        "Turso hash pagination read",
+        () =>
+          tursoClient.execute({
+            sql: `SELECT id, row_hash FROM ch_psc_directory WHERE id > ? ORDER BY id ASC LIMIT 10000`,
+            args: [lastId],
+          }),
+        { maxAttempts: 4, baseDelayMs: 1500 },
+      );
       if (pageRes.rows.length === 0) break;
 
       const insertStmts: Array<{ sql: string; args: Array<string> }> = [];
@@ -588,64 +706,80 @@ export async function runFullPscSync(
       `Snapshot date ${snapshotDate ?? "unknown"}: ${companyUrls.length} company part(s), ${pscUrls.length} PSC part(s).`,
     );
 
-    // 3. Stream Basic Company Data CSVs into local staging SQLite.
+    // 3. Download and stream Basic Company Data CSVs into local staging SQLite.
+    const partZipPath = path.join(tempDir, "current-part.zip");
     for (let idx = 0; idx < companyUrls.length; idx += 1) {
       const url = companyUrls[idx];
-      log(`Streaming company part ${idx + 1}/${companyUrls.length}: ${url}`);
-      const lines = await fetchZipLineStream(url);
+      log(`Downloading & streaming company part ${idx + 1}/${companyUrls.length}: ${url}`);
       let headerMap: Record<string, number> | null = null;
       let batch: StagingCompany[] = [];
 
-      for await (const line of lines) {
-        if (!line) continue;
-        const cols = parseCsvLine(line);
-        if (!headerMap) {
-          headerMap = {};
-          cols.forEach((col, colIdx) => {
-            headerMap![col.trim()] = colIdx;
+      try {
+        await downloadZipToTempFile(url, partZipPath, log);
+        const lines = createZipFirstEntryLineIterator(createReadStream(partZipPath));
+
+        for await (const line of lines) {
+          if (!line) continue;
+          const cols = parseCsvLine(line);
+          if (!headerMap) {
+            const parsedHeaders: Record<string, number> = {};
+            cols.forEach((col, colIdx) => {
+              const cleaned = col.replace(/^\uFEFF/, "").trim();
+              if (cleaned) {
+                parsedHeaders[cleaned] = colIdx;
+              }
+            });
+            if (parsedHeaders["CompanyNumber"] === undefined) {
+              throw new Error(
+                `BasicCompanyData CSV header is missing "CompanyNumber" column in ${url}. Found headers: ${Object.keys(parsedHeaders).slice(0, 10).join(", ")}`,
+              );
+            }
+            headerMap = parsedHeaders;
+            continue;
+          }
+
+          const num = (cols[headerMap["CompanyNumber"]] ?? "").trim().toUpperCase();
+          if (!num) continue;
+          const name = (cols[headerMap["CompanyName"]] ?? "").trim();
+          const status = normalizeCompanyStatus(cols[headerMap["CompanyStatus"]]);
+          const category = normalizeCompanyCategoryToSlug(
+            cols[headerMap["CompanyCategory"]],
+          );
+
+          const sics: string[] = [];
+          for (const sicCol of [
+            "SICCode.SicText_1",
+            "SICCode.SicText_2",
+            "SICCode.SicText_3",
+            "SICCode.SicText_4",
+          ]) {
+            const code = extractSicCode(cols[headerMap[sicCol]]);
+            if (code && !sics.includes(code)) sics.push(code);
+          }
+
+          const isProp = sics.some(isPropertyOrDevSic) ? 1 : 0;
+          batch.push({
+            companyNumber: num,
+            companyName: name || `Company ${num}`,
+            companyStatus: status,
+            companyType: category,
+            sicCodes: sics.join(","),
+            isPropertySic: isProp,
           });
-          continue;
+
+          if (batch.length >= 2000) {
+            await flushStagingCompanies(stagingClient, batch);
+            companiesLoaded += batch.length;
+            batch = [];
+          }
         }
 
-        const num = (cols[headerMap["CompanyNumber"]] ?? "").trim().toUpperCase();
-        if (!num) continue;
-        const name = (cols[headerMap["CompanyName"]] ?? "").trim();
-        const status = normalizeCompanyStatus(cols[headerMap["CompanyStatus"]]);
-        const category = normalizeCompanyCategoryToSlug(
-          cols[headerMap["CompanyCategory"]],
-        );
-
-        const sics: string[] = [];
-        for (const sicCol of [
-          "SICCode.SicText_1",
-          "SICCode.SicText_2",
-          "SICCode.SicText_3",
-          "SICCode.SicText_4",
-        ]) {
-          const code = extractSicCode(cols[headerMap[sicCol]]);
-          if (code && !sics.includes(code)) sics.push(code);
-        }
-
-        const isProp = sics.some(isPropertyOrDevSic) ? 1 : 0;
-        batch.push({
-          companyNumber: num,
-          companyName: name || `Company ${num}`,
-          companyStatus: status,
-          companyType: category,
-          sicCodes: sics.join(","),
-          isPropertySic: isProp,
-        });
-
-        if (batch.length >= 2000) {
+        if (batch.length > 0) {
           await flushStagingCompanies(stagingClient, batch);
           companiesLoaded += batch.length;
-          batch = [];
         }
-      }
-
-      if (batch.length > 0) {
-        await flushStagingCompanies(stagingClient, batch);
-        companiesLoaded += batch.length;
+      } finally {
+        await fs.unlink(partZipPath).catch(() => {});
       }
       log(`Company part ${idx + 1} complete (${companiesLoaded.toLocaleString("en-GB")} total).`);
     }
@@ -806,38 +940,45 @@ export async function runFullPscSync(
 
     for (let idx = 0; idx < pscUrls.length; idx += 1) {
       const url = pscUrls[idx];
-      log(`Streaming PSC part ${idx + 1}/${pscUrls.length}: ${url}`);
-      const lines = await fetchZipLineStream(url);
+      log(`Downloading & streaming PSC part ${idx + 1}/${pscUrls.length}: ${url}`);
       let rawBuffer: RawSnapshotPsc[] = [];
 
-      for await (const line of lines) {
-        if (!line) continue;
-        pscsScanned += 1;
-        let parsed: RawSnapshotPsc;
-        try {
-          parsed = JSON.parse(line) as RawSnapshotPsc;
-        } catch {
-          continue;
+      try {
+        await downloadZipToTempFile(url, partZipPath, log);
+        const lines = createZipFirstEntryLineIterator(createReadStream(partZipPath));
+
+        for await (const line of lines) {
+          const cleanedLine = line.replace(/^\uFEFF/, "").trim();
+          if (!cleanedLine) continue;
+          pscsScanned += 1;
+          let parsed: RawSnapshotPsc;
+          try {
+            parsed = JSON.parse(cleanedLine) as RawSnapshotPsc;
+          } catch {
+            continue;
+          }
+
+          const companyNumber = parsed.company_number?.trim();
+          const data = parsed.data;
+          if (!companyNumber || !data || !data.name) continue;
+          if (data.ceased || data.ceased_on) continue;
+          const kind = data.kind ?? "";
+          if (kind.includes("statement") || kind.includes("super-secure")) {
+            continue;
+          }
+
+          rawBuffer.push(parsed);
+          if (rawBuffer.length >= 1000) {
+            await processPscChunk(rawBuffer);
+            rawBuffer = [];
+          }
         }
 
-        const companyNumber = parsed.company_number?.trim();
-        const data = parsed.data;
-        if (!companyNumber || !data || !data.name) continue;
-        if (data.ceased || data.ceased_on) continue;
-        const kind = data.kind ?? "";
-        if (kind.includes("statement") || kind.includes("super-secure")) {
-          continue;
-        }
-
-        rawBuffer.push(parsed);
-        if (rawBuffer.length >= 1000) {
+        if (rawBuffer.length > 0) {
           await processPscChunk(rawBuffer);
-          rawBuffer = [];
         }
-      }
-
-      if (rawBuffer.length > 0) {
-        await processPscChunk(rawBuffer);
+      } finally {
+        await fs.unlink(partZipPath).catch(() => {});
       }
 
       log(
@@ -856,10 +997,15 @@ export async function runFullPscSync(
 
         const staleIds = staleRes.rows.map((r) => String(r.id));
         const placeholders = staleIds.map(() => "?").join(", ");
-        await tursoClient.execute({
-          sql: `DELETE FROM ch_psc_directory WHERE id IN (${placeholders})`,
-          args: staleIds,
-        });
+        await withRetry(
+          `Turso stale row prune (${staleIds.length} rows)`,
+          () =>
+            tursoClient.execute({
+              sql: `DELETE FROM ch_psc_directory WHERE id IN (${placeholders})`,
+              args: staleIds,
+            }),
+          { maxAttempts: 4, baseDelayMs: 1500 },
+        );
         await stagingClient.execute({
           sql: `DELETE FROM remote_hashes WHERE id IN (${placeholders})`,
           args: staleIds,
