@@ -11,6 +11,7 @@ export type LeadDiscoveryFilters = {
   incorporatedFrom?: string;
   incorporatedTo?: string;
   limit?: number;
+  page?: number;
 };
 
 export type PlaybookDefinition = {
@@ -386,4 +387,10 @@ export function parseLimit(value?: string | null): number {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return 5;
   return Math.min(8, Math.max(3, Math.round(numeric)));
+}
+
+export function parsePage(value?: string | null): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric < 1) return 1;
+  return Math.floor(numeric);
 }

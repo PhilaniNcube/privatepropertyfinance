@@ -13,6 +13,7 @@ import {
   COMPANY_TYPE_OPTIONS,
   getPlaybook,
   normaliseDateInput,
+  parsePage,
   PLAYBOOKS,
   playbookDefaultFilters,
   type LeadDiscoveryFilters,
@@ -116,6 +117,7 @@ export default function DiscoverPage({
           const limit = hasKey(params, "limit")
             ? Math.min(8, Math.max(3, Number(limitParam) || 5))
             : (defaults.limit ?? 5);
+          const page = parsePage(first(params.page));
 
           const filters: LeadDiscoveryFilters = {
             playbook: playbookId,
@@ -139,6 +141,7 @@ export default function DiscoverPage({
               ? normaliseDateInput(first(params.incorporatedTo))
               : (defaults.incorporatedTo ?? ""),
             limit,
+            page,
           };
 
           const playbook = getPlaybook(playbookId);
@@ -344,7 +347,7 @@ export default function DiscoverPage({
                     </div>
                     <div>
                       <label htmlFor="limit" className={labelClass}>
-                        Companies to qualify
+                        Companies per page
                       </label>
                       <select
                         id="limit"

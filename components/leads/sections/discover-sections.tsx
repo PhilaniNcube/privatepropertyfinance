@@ -11,12 +11,25 @@ import {
   discoveryFinanceLineLabel,
 } from "@/lib/leads/discovery";
 import { formatDateTimeUk } from "@/lib/leads/format";
-import type { LeadDiscoveryFilters } from "@/lib/leads/playbooks";
+import {
+  playbookDefaultFilters,
+  type LeadDiscoveryFilters,
+} from "@/lib/leads/playbooks";
 import { getLeadSettings, getSavedLeadIdMap } from "@/lib/leads/store";
 import type { PlaybookId } from "@/lib/leads/types";
 import { buttonClassName } from "@/components/leads/button-styles";
 import { LeadDiscoveryCard } from "@/components/leads/lead-discovery-card";
+import { PaginationBar } from "@/components/leads/pagination-bar";
 import { EmptyState, Panel, Pill, Skeleton } from "@/components/leads/ui";
+
+function paramOrClearedDefault(
+  value: string | undefined,
+  defaultValue: string | undefined,
+): string | undefined {
+  if (value !== undefined && value !== "") return value;
+  if (defaultValue) return "";
+  return undefined;
+}
 
 export async function DiscoverResultsSection({
   filters,
@@ -70,6 +83,33 @@ export async function DiscoverResultsSection({
     );
   }
 
+  const defaults = playbookDefaultFilters(playbookId);
+  const paginationQueryParams: Record<string, string | undefined> = {
+    playbook: playbookId,
+    query: paramOrClearedDefault(filters.query, defaults.query),
+    sicCodes: paramOrClearedDefault(filters.sicCodes, defaults.sicCodes),
+    companyType: paramOrClearedDefault(
+      filters.companyType,
+      defaults.companyType,
+    ),
+    location: paramOrClearedDefault(filters.location, defaults.location),
+    incorporatedFrom: paramOrClearedDefault(
+      filters.incorporatedFrom,
+      defaults.incorporatedFrom,
+    ),
+    incorporatedTo: paramOrClearedDefault(
+      filters.incorporatedTo,
+      defaults.incorporatedTo,
+    ),
+    financeLine: playbookId === "custom" ? result.financeLine : undefined,
+    limit: String(filters.limit ?? defaults.limit ?? 5),
+  };
+
+  const dualSearchSummaryPrefix =
+    result.queries.length > 1
+      ? `${result.candidates.length} qualified on this page · ${result.totalResults.toLocaleString("en-GB")} total matches across ${result.queries.length} searches`
+      : undefined;
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3 border border-line bg-white px-4 py-3.5 sm:px-5">
@@ -85,11 +125,12 @@ export async function DiscoverResultsSection({
               {discoveryFinanceLineLabel(result.financeLine)}
             </Pill>
           </div>
-          <p className="mt-1 text-xs text-ink/55">
-            {result.totalResults} matching compan
+          <p className="mt-1 text-xs text-ink/55 tabular-nums">
+            {result.totalResults.toLocaleString("en-GB")} matching compan
             {result.totalResults === 1 ? "y" : "ies"} found ·{" "}
-            {result.candidates.length} qualified · generated{" "}
-            {formatDateTimeUk(result.fetchedAt)}
+            {result.candidates.length} qualified on page{" "}
+            {result.pagination.page} of {result.pagination.totalPages} ·
+            generated {formatDateTimeUk(result.fetchedAt)}
           </p>
           <ul className="mt-2 space-y-1">
             {result.queries.map((query) => (
@@ -106,7 +147,7 @@ export async function DiscoverResultsSection({
                     {query.label}
                   </span>
                   {query.totalResults != null
-                    ? ` · ${query.totalResults} match${query.totalResults === 1 ? "" : "es"}`
+                    ? ` · ${query.totalResults.toLocaleString("en-GB")} match${query.totalResults === 1 ? "" : "es"}`
                     : ""}{" "}
                   — {query.description}
                 </span>
@@ -117,12 +158,19 @@ export async function DiscoverResultsSection({
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink/55">
           <Pill tone="neutral">
             {result.requestsUsed} API call
-            {result.requestsUsed === 1 ? "" : "s"} this run
+            {result.requestsUsed === 1 ? "" : "s"} this page
           </Pill>
           <Pill tone="neutral">
             {result.rateLimit.remaining} / {result.rateLimit.limit} window
             budget left
           </Pill>
+          <PaginationBar
+            pagination={result.pagination}
+            basePath="/leads/discover"
+            queryParams={paginationQueryParams}
+            compact
+            preserveEmptyValues
+          />
         </div>
       </div>
 
@@ -134,23 +182,45 @@ export async function DiscoverResultsSection({
       ) : null}
 
       {result.candidates.length === 0 ? (
-        <Panel eyebrow="No results" title="No companies returned for these filters">
-          <EmptyState
-            icon={<Radar className="h-7 w-7" aria-hidden="true" />}
-            title="Try widening the search"
-            description="Remove the name keyword, broaden the SIC codes, extend the incorporation dates, or switch company type to Any. In live mode the register may simply have no new incorporations in this window."
-          />
-        </Panel>
-      ) : (
-        <div className="space-y-5">
-          {result.candidates.map((candidate) => (
-            <LeadDiscoveryCard
-              key={candidate.companyNumber}
-              candidate={candidate}
-              savedLeadId={savedIdByNumber.get(candidate.companyNumber) ?? null}
+        <>
+          <Panel eyebrow="No results" title="No companies returned for these filters">
+            <EmptyState
+              icon={<Radar className="h-7 w-7" aria-hidden="true" />}
+              title="Try widening the search"
+              description="Remove the name keyword, broaden the SIC codes, extend the incorporation dates, or switch company type to Any. In live mode the register may simply have no new incorporations in this window."
             />
-          ))}
-        </div>
+          </Panel>
+          {result.pagination.totalPages > 1 ? (
+            <PaginationBar
+              pagination={result.pagination}
+              basePath="/leads/discover"
+              queryParams={paginationQueryParams}
+              itemNoun="companies"
+              summaryPrefix={dualSearchSummaryPrefix}
+              preserveEmptyValues
+            />
+          ) : null}
+        </>
+      ) : (
+        <>
+          <div className="space-y-5">
+            {result.candidates.map((candidate) => (
+              <LeadDiscoveryCard
+                key={candidate.companyNumber}
+                candidate={candidate}
+                savedLeadId={savedIdByNumber.get(candidate.companyNumber) ?? null}
+              />
+            ))}
+          </div>
+          <PaginationBar
+            pagination={result.pagination}
+            basePath="/leads/discover"
+            queryParams={paginationQueryParams}
+            itemNoun="companies"
+            summaryPrefix={dualSearchSummaryPrefix}
+            preserveEmptyValues
+          />
+        </>
       )}
 
       <div className="flex items-start gap-2 border border-line bg-white px-4 py-3 text-[11px] leading-relaxed text-ink/50">
@@ -160,7 +230,8 @@ export async function DiscoverResultsSection({
           websites. Use the outreach brief for context, then enrich the named
           decision makers in your approved B2B tool. Record a lawful basis,
           honour opt-outs immediately and avoid contacting individuals who have
-          asked not to be marketed to.
+          asked not to be marketed to. Lead scores and shared-office flags are
+          calculated per page of qualified companies.
         </p>
       </div>
     </section>

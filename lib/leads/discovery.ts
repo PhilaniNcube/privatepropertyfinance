@@ -21,6 +21,7 @@ import {
   qualifyDemoRecord,
   type DemoRecord,
 } from "./demo-data";
+import { buildPaginationMeta } from "./directors-search";
 import {
   FINANCE_LINE_LABELS,
   isNonUkLocation,
@@ -33,6 +34,7 @@ import {
   getPlaybook,
   isPlaybookId,
   parseLimit,
+  parsePage,
   parseSicCodes,
   PLAYBOOKS,
   type LeadDiscoveryFilters,
@@ -54,10 +56,13 @@ import type {
   LeadCandidate,
   LeadFinderSettings,
   OfficerSummary,
+  PaginationMeta,
   PlaybookId,
   PscSummary,
   QualifiedCompany,
 } from "./types";
+
+const ADVANCED_SEARCH_MAX_RESULTS = 5000;
 
 const FINANCE_LINES: FinanceLine[] = [
   "commercial-mortgages",
@@ -93,6 +98,11 @@ function safeLimit(limit?: number): number {
   if (limit == null) return 5;
   if (!Number.isFinite(limit)) return 5;
   return Math.min(8, Math.max(3, Math.round(limit)));
+}
+
+function safePage(page?: number): number {
+  if (page == null || !Number.isFinite(page) || page < 1) return 1;
+  return Math.floor(page);
 }
 
 function addressToString(
@@ -141,6 +151,7 @@ function buildSearchPlan(
   playbookId: PlaybookId,
   filters: LeadDiscoveryFilters,
   limit: number,
+  page: number,
 ): PlannedSearch[] {
   const query = filters.query?.trim() ?? "";
   const location = filters.location?.trim() ?? "";
@@ -155,11 +166,14 @@ function buildSearchPlan(
   ) {
     const overseasQuota = Math.max(1, Math.ceil(limit / 2));
     const ukQuota = Math.max(1, limit - overseasQuota);
+    const overseasStart = (page - 1) * overseasQuota;
+    const ukStart = (page - 1) * ukQuota;
     const overseasParams: AdvancedSearchParams = {
       company_type: "registered-overseas-entity",
       company_status: "active",
       company_name: query || undefined,
       location: location || undefined,
+      start_index: overseasStart,
       size: Math.max(2, overseasQuota),
     };
     const ukParams: AdvancedSearchParams = {
@@ -170,6 +184,7 @@ function buildSearchPlan(
       location: location || undefined,
       incorporated_from: incorporatedFrom,
       incorporated_to: incorporatedTo,
+      start_index: ukStart,
       size: Math.max(2, ukQuota),
     };
     return [
@@ -196,6 +211,7 @@ function buildSearchPlan(
     location: location || undefined,
     incorporated_from: incorporatedFrom,
     incorporated_to: incorporatedTo,
+    start_index: (page - 1) * limit,
     size: limit,
   };
 
@@ -414,7 +430,13 @@ function selectDemoRecords(
   playbookId: PlaybookId,
   filters: LeadDiscoveryFilters,
   limit: number,
-): { records: DemoRecord[]; queries: DiscoveryQuerySummary[]; totalResults: number } {
+  page: number,
+): {
+  records: DemoRecord[];
+  queries: DiscoveryQuerySummary[];
+  totalResults: number;
+  pagination: PaginationMeta;
+} {
   const records = buildDemoRecords();
   const query = filters.query?.trim() ?? "";
   const location = filters.location?.trim() ?? "";
@@ -449,13 +471,33 @@ function selectDemoRecords(
           companyType: "ltd",
         }),
     );
+    const overseasPages =
+      overseasAll.length > 0 ? Math.ceil(overseasAll.length / overseasQuota) : 0;
+    const ukPages = ukAll.length > 0 ? Math.ceil(ukAll.length / ukQuota) : 0;
+    const totalPages = Math.max(1, overseasPages, ukPages);
+    const clampedPage = Math.min(page, totalPages);
+    const totalResults = overseasAll.length + ukAll.length;
     const combined = [
-      ...overseasAll.slice(0, overseasQuota),
-      ...ukAll.slice(0, ukQuota),
+      ...overseasAll.slice(
+        (clampedPage - 1) * overseasQuota,
+        clampedPage * overseasQuota,
+      ),
+      ...ukAll.slice((clampedPage - 1) * ukQuota, clampedPage * ukQuota),
     ];
     return {
       records: combined,
-      totalResults: overseasAll.length + ukAll.length,
+      totalResults,
+      pagination: {
+        page: clampedPage,
+        pageSize: limit,
+        totalResults,
+        reachableResults: totalResults,
+        totalPages,
+        startIndex: (clampedPage - 1) * limit,
+        hasPreviousPage: clampedPage > 1,
+        hasNextPage: totalResults > 0 && clampedPage < totalPages,
+        isCapped: false,
+      },
       queries: [
         {
           label: "Registered overseas entities",
@@ -492,10 +534,16 @@ function selectDemoRecords(
     return matchesDemoFilters(record, filters);
   });
 
+  const pagination = buildPaginationMeta({
+    requestedPage: page,
+    pageSize: limit,
+    totalResults: matched.length,
+  });
   const playbook = getPlaybook(playbookId);
   return {
-    records: matched.slice(0, limit),
+    records: matched.slice(pagination.startIndex, pagination.startIndex + limit),
     totalResults: matched.length,
+    pagination,
     queries: [
       {
         label: playbook ? `${playbook.name} search` : "Custom advanced search",
@@ -572,6 +620,77 @@ function dedupeItems(
   return unique;
 }
 
+type ExecutedSearchResult = {
+  plan: PlannedSearch;
+  items: AdvancedSearchCompanyItem[];
+  total: number;
+};
+
+async function executeSearchPlan(
+  plan: PlannedSearch[],
+): Promise<ExecutedSearchResult[]> {
+  const results: ExecutedSearchResult[] = [];
+  for (const planned of plan) {
+    const startIndex = planned.params.start_index ?? 0;
+    const requestedSize = planned.params.size ?? planned.quota;
+
+    if (startIndex >= ADVANCED_SEARCH_MAX_RESULTS) {
+      const countRes = await advancedSearchCompanies({
+        ...planned.params,
+        start_index: 0,
+        size: 1,
+      });
+      const countItems = dedupeItems(countRes.items ?? []);
+      results.push({
+        plan: planned,
+        items: [],
+        total: countRes.hits ?? countRes.total_results ?? countItems.length,
+      });
+      continue;
+    }
+
+    const boundedSize = Math.min(
+      requestedSize,
+      ADVANCED_SEARCH_MAX_RESULTS - startIndex,
+    );
+
+    try {
+      const response = await advancedSearchCompanies({
+        ...planned.params,
+        start_index: startIndex,
+        size: boundedSize,
+      });
+      const items = dedupeItems(response.items ?? []);
+      results.push({
+        plan: planned,
+        items,
+        total: response.hits ?? response.total_results ?? items.length,
+      });
+    } catch (error) {
+      if (
+        error instanceof CompaniesHouseError &&
+        error.status === 416 &&
+        startIndex > 0
+      ) {
+        const fallback = await advancedSearchCompanies({
+          ...planned.params,
+          start_index: 0,
+          size: 1,
+        });
+        const fallbackItems = dedupeItems(fallback.items ?? []);
+        results.push({
+          plan: planned,
+          items: [],
+          total: fallback.hits ?? fallback.total_results ?? fallbackItems.length,
+        });
+      } else {
+        throw error;
+      }
+    }
+  }
+  return results;
+}
+
 export async function discoverLeads(
   rawFilters: LeadDiscoveryFilters,
   options: {
@@ -584,7 +703,13 @@ export async function discoverLeads(
   const playbookId = resolvePlaybookId(rawFilters.playbook);
   const financeLine = resolveFinanceLine(playbookId, rawFilters.financeLine);
   const limit = safeLimit(rawFilters.limit);
-  const filters: LeadDiscoveryFilters = { ...rawFilters, playbook: playbookId, limit };
+  const requestedPage = safePage(rawFilters.page);
+  const filters: LeadDiscoveryFilters = {
+    ...rawFilters,
+    playbook: playbookId,
+    limit,
+    page: requestedPage,
+  };
   const mode: "live" | "demo" = isCompaniesHouseConfigured() ? "live" : "demo";
   const playbook = getPlaybook(playbookId);
   const playbookName = playbook?.name ?? "Custom search";
@@ -599,7 +724,7 @@ export async function discoverLeads(
   }
 
   if (mode === "demo") {
-    const selection = selectDemoRecords(playbookId, filters, limit);
+    const selection = selectDemoRecords(playbookId, filters, limit, requestedPage);
     const qualified = selection.records.map((record) =>
       qualifyDemoRecord(record, settings, now),
     );
@@ -619,6 +744,7 @@ export async function discoverLeads(
       playbookName,
       candidates,
       totalResults: selection.totalResults,
+      pagination: selection.pagination,
       queries: selection.queries,
       requestsUsed: 0,
       rateLimit: {
@@ -633,25 +759,56 @@ export async function discoverLeads(
     };
   }
 
-  const plan = buildSearchPlan(playbookId, filters, limit);
+  let plan = buildSearchPlan(playbookId, filters, limit, requestedPage);
   const rateBefore = getRateLimitStatus();
 
   try {
-    const searchResults: Array<{
-      plan: PlannedSearch;
-      items: AdvancedSearchCompanyItem[];
-      total: number;
-    }> = [];
+    let searchResults = await executeSearchPlan(plan);
 
-    for (const planned of plan) {
-      const response = await advancedSearchCompanies(planned.params);
-      const items = dedupeItems(response.items ?? []);
-      searchResults.push({
-        plan: planned,
-        items,
-        total: response.hits ?? response.total_results ?? items.length,
-      });
+    const streamPages = searchResults.map((result) => {
+      const reachable = Math.min(result.total, ADVANCED_SEARCH_MAX_RESULTS);
+      return reachable > 0 ? Math.ceil(reachable / result.plan.quota) : 0;
+    });
+    const totalPages = Math.max(1, ...streamPages);
+    let totalResults = searchResults.reduce((sum, result) => sum + result.total, 0);
+
+    let effectivePage = Math.min(requestedPage, totalPages);
+    if (requestedPage > totalPages && totalResults > 0) {
+      effectivePage = totalPages;
+      plan = buildSearchPlan(playbookId, filters, limit, effectivePage);
+      searchResults = await executeSearchPlan(plan);
+      totalResults = searchResults.reduce((sum, result) => sum + result.total, 0);
     }
+
+    const pagination: PaginationMeta =
+      plan.length === 1
+        ? buildPaginationMeta({
+            requestedPage: effectivePage,
+            pageSize: limit,
+            totalResults: searchResults[0]?.total ?? 0,
+            maxReachable: ADVANCED_SEARCH_MAX_RESULTS,
+          })
+        : (() => {
+            const reachableResults = searchResults.reduce(
+              (sum, result) =>
+                sum + Math.min(result.total, ADVANCED_SEARCH_MAX_RESULTS),
+              0,
+            );
+            const isCapped = searchResults.some(
+              (result) => result.total > ADVANCED_SEARCH_MAX_RESULTS,
+            );
+            return {
+              page: effectivePage,
+              pageSize: limit,
+              totalResults,
+              reachableResults,
+              totalPages,
+              startIndex: (effectivePage - 1) * limit,
+              hasPreviousPage: effectivePage > 1,
+              hasNextPage: reachableResults > 0 && effectivePage < totalPages,
+              isCapped,
+            };
+          })();
 
     const combined: AdvancedSearchCompanyItem[] = [];
     const seenNumbers = new Set<string>();
@@ -689,10 +846,12 @@ export async function discoverLeads(
         totalResults: total,
       }),
     );
-    const totalResults = searchResults.reduce(
-      (sum, result) => sum + result.total,
-      0,
-    );
+
+    const notice = pagination.isCapped
+      ? plan.length > 1
+        ? `Companies House returned ${totalResults.toLocaleString("en-GB")} total matches; each search stream is capped at the first ${ADVANCED_SEARCH_MAX_RESULTS.toLocaleString("en-GB")} results. Narrow your filters to inspect deeper matches.`
+        : `Companies House returned ${totalResults.toLocaleString("en-GB")} matches; pagination is capped at the first ${ADVANCED_SEARCH_MAX_RESULTS.toLocaleString("en-GB")} results. Narrow your filters to inspect deeper matches.`
+      : undefined;
 
     return {
       ok: true,
@@ -702,6 +861,7 @@ export async function discoverLeads(
       playbookName,
       candidates,
       totalResults,
+      pagination,
       queries,
       requestsUsed: Math.max(0, rateAfter.used - rateBefore.used),
       rateLimit: {
@@ -711,6 +871,7 @@ export async function discoverLeads(
         remaining: rateAfter.remaining,
       },
       fetchedAt: now.toISOString(),
+      ...(notice ? { notice } : {}),
     };
   } catch (error) {
     const message =
@@ -740,4 +901,4 @@ export function listPlaybookIds(): PlaybookId[] {
   return [...PLAYBOOKS.map((playbook) => playbook.id), "custom"];
 }
 
-export { parseLimit, todayIso };
+export { parseLimit, parsePage, todayIso };

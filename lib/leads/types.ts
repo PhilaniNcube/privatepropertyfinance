@@ -168,6 +168,7 @@ export type DiscoveryResult = {
   playbookName: string;
   candidates: LeadCandidate[];
   totalResults: number;
+  pagination: PaginationMeta;
   queries: DiscoveryQuerySummary[];
   requestsUsed: number;
   rateLimit: {

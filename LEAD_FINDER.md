@@ -16,7 +16,7 @@ The dashboard uses the existing Payload `users` collection. Sign in at `/leads-s
 | Route | Purpose |
 | --- | --- |
 | `/leads` | Overview: KPIs, four playbook cards, priority leads, charge exit watchlist |
-| `/leads/discover` | Search workbench: playbook tabs, custom advanced search, qualified results with score breakdowns, save / copy outreach brief |
+| `/leads/discover` | Search workbench: playbook tabs, custom advanced search, paginated qualified results with score breakdowns, save / copy outreach brief |
 | `/leads/directors` | Directors & PSCs directory: paginated search across companies or officer names with interactive portfolio & charges inspection |
 | `/leads/pipeline` | Saved leads board by stage with search/finance-line/priority filters |
 | `/leads/pipeline/[id]` | Lead detail: score explanation, signals, officers/PSCs, charges/maturity, notes timeline, stage updates, outreach brief, compliance |
@@ -36,7 +36,7 @@ The dashboard uses the existing Payload `users` collection. Sign in at `/leads-s
 | Commercial Mortgages | Property SIC codes `68100,68209`, established >24 months (editable) | Company profile accounts category + charges | Established history + SMALL/FULL accounts + existing debt + serial operator |
 | Custom search | Any combination of name keyword, comma-separated SIC codes, company type, location, incorporation dates | Same engine as above | Finance line selectable (defaults to Commercial) |
 
-Advanced search uses one API call for multiple comma-separated SIC codes (something the Companies House web UI cannot do). The foreign national playbook runs two searches so older overseas entities and newly formed UK SPVs are both captured. Each run qualifies a capped number of companies (3 / 5 / 8) to protect the 600 requests / 5 minutes quota.
+Advanced search uses one API call for multiple comma-separated SIC codes (something the Companies House web UI cannot do). The foreign national playbook runs two searches so older overseas entities and newly formed UK SPVs are both captured. Each page qualifies a capped number of companies (3 / 5 / 8) to protect the 600 requests / 5 minutes quota, with pagination across up to Companies House's 5,000-result advanced-search cap per query.
 
 ### 2. Enrichment and signals (`lib/leads/discovery.ts`, `lib/leads/scoring.ts`)
 
@@ -86,7 +86,7 @@ Apply the Payload migration to a fresh/production database with `pnpm db:migrate
 
 ## Operational notes and limits
 
-- **Rate limit:** 600 requests / 5 minutes per key. Each company qualification costs ~4–5 requests; discovery is capped at 3/5/8 companies. The rate budget is tracked in-process and displayed in Settings/Discover.
+- **Rate limit:** 600 requests / 5 minutes per key. Each company qualification costs ~4–5 requests; discovery paginates at 3 / 5 / 8 companies per page (up to Companies House's 5,000-result advanced-search cap per query). The rate budget is tracked in-process and displayed in Settings/Discover.
 - **Streaming API not included in this phase:** a long-lived streaming listener does not fit a request/response Next.js route. The research path is a separate worker that persists the latest `timepoint`, reconnects after the nightly UK-time disconnect, and writes new signals into the same database/queue. The Settings page documents this as the next production phase.
 - **Monthly bulk snapshot not included:** import the ~2.3 GB CSV snapshot in an offline job if a baseline company database is needed; the dashboard currently discovers on demand.
 - **Turso PSC Bulk Directory (`/leads/directors`):** stores active non-UK resident PSCs across all sectors plus active UK-resident PSCs of UK property/development SIC (`41xxx` / `68xxx`) companies in `ch_psc_directory` (with `ch_sync_runs` audit log) for instant multi-filter SQL search (`0` Companies House API calls). Refreshed weekly via `.github/workflows/refresh-psc-index.yml` (Sunday `04:00 UTC`, requires GitHub Actions secrets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`) or locally via `pnpm sync:psc`. Set `PSC_SYNC_SCOPE=all` (or pass `--scope=all`) to include all UK industries.

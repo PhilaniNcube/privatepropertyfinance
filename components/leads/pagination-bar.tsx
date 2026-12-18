@@ -9,17 +9,18 @@ function buildQueryHref(
   queryParams: Record<string, string | undefined>,
   overrides: Record<string, string | undefined>,
   omitKeys: string[] = [],
+  preserveEmptyValues = false,
 ): string {
   const search = new URLSearchParams();
   const omit = new Set(omitKeys);
   for (const [key, value] of Object.entries(queryParams)) {
     if (omit.has(key) || key in overrides) continue;
-    if (value !== undefined && value !== "") {
+    if (value !== undefined && (preserveEmptyValues || value !== "")) {
       search.set(key, value);
     }
   }
   for (const [key, value] of Object.entries(overrides)) {
-    if (value !== undefined && value !== "") {
+    if (value !== undefined && (preserveEmptyValues || value !== "")) {
       search.set(key, value);
     }
   }
@@ -31,12 +32,14 @@ export function buildPageHref(
   basePath: string,
   queryParams: Record<string, string | undefined>,
   targetPage: number,
+  preserveEmptyValues = false,
 ): string {
   return buildQueryHref(
     basePath,
     queryParams,
     { page: String(targetPage) },
     ["scanOffset"],
+    preserveEmptyValues,
   );
 }
 
@@ -89,6 +92,7 @@ export function PaginationBar({
   summaryPrefix,
   compact = false,
   prefetchNext = false,
+  preserveEmptyValues = false,
 }: {
   pagination: PaginationMeta;
   basePath: string;
@@ -97,6 +101,7 @@ export function PaginationBar({
   summaryPrefix?: string;
   compact?: boolean;
   prefetchNext?: boolean;
+  preserveEmptyValues?: boolean;
 }) {
   const {
     page,
@@ -125,7 +130,12 @@ export function PaginationBar({
         <div className="flex items-center gap-1">
           {hasPreviousPage ? (
             <Link
-              href={buildPageHref(basePath, queryParams, page - 1)}
+              href={buildPageHref(
+                basePath,
+                queryParams,
+                page - 1,
+                preserveEmptyValues,
+              )}
               prefetch={false}
               className={buttonClassName({ variant: "secondary", size: "sm" })}
               aria-label="Previous page"
@@ -147,7 +157,12 @@ export function PaginationBar({
           )}
           {hasNextPage ? (
             <Link
-              href={buildPageHref(basePath, queryParams, page + 1)}
+              href={buildPageHref(
+                basePath,
+                queryParams,
+                page + 1,
+                preserveEmptyValues,
+              )}
               prefetch={prefetchNext ? true : false}
               className={buttonClassName({ variant: "secondary", size: "sm" })}
               aria-label="Next page"
@@ -210,7 +225,12 @@ export function PaginationBar({
       <div className="flex flex-wrap items-center gap-1.5">
         {hasPreviousPage ? (
           <Link
-            href={buildPageHref(basePath, queryParams, page - 1)}
+            href={buildPageHref(
+              basePath,
+              queryParams,
+              page - 1,
+              preserveEmptyValues,
+            )}
             prefetch={false}
             className={buttonClassName({ variant: "secondary", size: "sm" })}
           >
@@ -243,7 +263,12 @@ export function PaginationBar({
             ) : (
               <Link
                 key={token}
-                href={buildPageHref(basePath, queryParams, token)}
+                href={buildPageHref(
+                  basePath,
+                  queryParams,
+                  token,
+                  preserveEmptyValues,
+                )}
                 prefetch={prefetchNext && token === page + 1 ? true : false}
                 aria-current={token === page ? "page" : undefined}
                 className={cn(
@@ -261,7 +286,12 @@ export function PaginationBar({
 
         {hasNextPage ? (
           <Link
-            href={buildPageHref(basePath, queryParams, page + 1)}
+            href={buildPageHref(
+              basePath,
+              queryParams,
+              page + 1,
+              preserveEmptyValues,
+            )}
             prefetch={prefetchNext ? true : false}
             className={buttonClassName({ variant: "secondary", size: "sm" })}
           >
