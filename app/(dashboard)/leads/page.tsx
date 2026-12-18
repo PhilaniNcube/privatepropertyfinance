@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import {
   ArrowRight,
@@ -45,9 +46,32 @@ const playbookIcons: Record<Exclude<PlaybookId, "custom">, React.ReactNode> = {
   "commercial-mortgages": <Building2 className="h-5 w-5" aria-hidden="true" />,
 };
 
+async function LiveConnectionBanner() {
+  // TODO: Cache Components adoption. Added to unblock the build: remove this connection() to re-trigger the error and review the fix options.
+  await connection();
+  const rate = getRateLimitStatus();
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border border-[#ABEFC6] bg-[#ECFDF3] px-4 py-3 text-[#067647] sm:px-5">
+      <p className="text-[12.5px] leading-relaxed">
+        <span className="font-semibold">
+          Live Companies House API connected.
+        </span>{" "}
+        Requests in the current 5-minute window: {rate.used} / {rate.limit}.
+        Discovery caps detail lookups per run to protect your quota.
+      </p>
+      <Link
+        href="/leads/settings"
+        className="text-xs font-semibold underline decoration-current/40 underline-offset-4 hover:decoration-current"
+      >
+        View settings
+      </Link>
+    </div>
+  );
+}
+
 export default function LeadsOverviewPage() {
   const mode = isCompaniesHouseConfigured() ? "live" : "demo";
-  const rate = getRateLimitStatus();
 
   return (
     <div className="space-y-6">
@@ -97,21 +121,13 @@ export default function LeadsOverviewPage() {
           </Link>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 border border-[#ABEFC6] bg-[#ECFDF3] px-4 py-3 text-[#067647] sm:px-5">
-          <p className="text-[12.5px] leading-relaxed">
-            <span className="font-semibold">
-              Live Companies House API connected.
-            </span>{" "}
-            Requests in the current 5-minute window: {rate.used} / {rate.limit}.
-            Discovery caps detail lookups per run to protect your quota.
-          </p>
-          <Link
-            href="/leads/settings"
-            className="text-xs font-semibold underline decoration-current/40 underline-offset-4 hover:decoration-current"
-          >
-            View settings
-          </Link>
-        </div>
+        <Suspense
+          fallback={
+            <div className="h-[46px] border border-[#ABEFC6] bg-[#ECFDF3]" />
+          }
+        >
+          <LiveConnectionBanner />
+        </Suspense>
       )}
       <Suspense fallback={<OverviewStatsSkeleton />}>
         <OverviewStatsSection />

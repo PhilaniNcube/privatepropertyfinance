@@ -1,12 +1,19 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { Logo } from "./logo";
 import { CookieSettingsLink } from "@/components/consent/cookie-settings-link";
 import { SITE } from "@/lib/content/site";
 import { SERVICES } from "@/lib/content/services";
 
+async function CurrentYear() {
+  // TODO: Cache Components adoption. Added to unblock the build: remove this connection() to re-trigger the error and review the fix options.
+  await connection();
+  return <>{new Date().getFullYear()}</>;
+}
+
 export default function Footer() {
-  const year = new Date().getFullYear();
 
   return (
     <footer className="bg-ppf-green text-cream">
@@ -131,7 +138,8 @@ export default function Footer() {
 
         <div className="flex flex-col gap-3 border-t border-cream/10 py-6 text-[length:var(--text-sm)] text-cream/75 sm:flex-row sm:items-center sm:justify-between">
           <p>
-            &copy; {year} {SITE.legalName}. All rights reserved.
+            &copy; <Suspense fallback="2026"><CurrentYear /></Suspense>{" "}
+            {SITE.legalName}. All rights reserved.
           </p>
           <p>
             Developed by{" "}

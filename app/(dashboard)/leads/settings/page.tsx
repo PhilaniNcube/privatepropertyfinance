@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import {
   ArrowRight,
@@ -37,9 +38,34 @@ export const metadata: Metadata = {
   title: "Settings",
 };
 
+async function RateBudgetCard() {
+  // TODO: Cache Components adoption. Added to unblock the build: remove this connection() to re-trigger the error and review the fix options.
+  await connection();
+  const rate = getRateLimitStatus();
+
+  return (
+    <div className="border border-line bg-[#FAFBF9] p-3.5">
+      <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/45">
+        <Timer className="h-3.5 w-3.5 text-ppf-mid" aria-hidden="true" />
+        Rate budget
+      </div>
+      <p className="mt-2 text-sm font-semibold text-ppf-green tabular-nums">
+        {rate.used} / {rate.limit} used
+      </p>
+      <p className="mt-1 text-[11px] leading-relaxed text-ink/55">
+        {rate.remaining} requests remaining in the rolling 5-minute
+        window
+        {rate.resetsInSeconds > 0
+          ? ` · oldest slot clears in ~${Math.max(1, Math.ceil(rate.resetsInSeconds / 60))}m`
+          : ""}
+        .
+      </p>
+    </div>
+  );
+}
+
 export default function LeadsSettingsPage() {
   const mode = isCompaniesHouseConfigured() ? "live" : "demo";
-  const rate = getRateLimitStatus();
 
   return (
     <div className="space-y-6">
@@ -78,23 +104,21 @@ export default function LeadsSettingsPage() {
                   and never exposed to the browser.
                 </p>
               </div>
-              <div className="border border-line bg-[#FAFBF9] p-3.5">
-                <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/45">
-                  <Timer className="h-3.5 w-3.5 text-ppf-mid" aria-hidden="true" />
-                  Rate budget
-                </div>
-                <p className="mt-2 text-sm font-semibold text-ppf-green tabular-nums">
-                  {rate.used} / {rate.limit} used
-                </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-ink/55">
-                  {rate.remaining} requests remaining in the rolling 5-minute
-                  window
-                  {rate.resetsInSeconds > 0
-                    ? ` · oldest slot clears in ~${Math.max(1, Math.ceil(rate.resetsInSeconds / 60))}m`
-                    : ""}
-                  .
-                </p>
-              </div>
+              <Suspense
+                fallback={
+                  <div className="border border-line bg-[#FAFBF9] p-3.5">
+                    <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/45">
+                      <Timer className="h-3.5 w-3.5 text-ppf-mid" aria-hidden="true" />
+                      Rate budget
+                    </div>
+                    <p className="mt-2 text-sm font-semibold text-ppf-green tabular-nums">
+                      — / 600 used
+                    </p>
+                  </div>
+                }
+              >
+                <RateBudgetCard />
+              </Suspense>
               <div className="border border-line bg-[#FAFBF9] p-3.5">
                 <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/45">
                   <Database className="h-3.5 w-3.5 text-ppf-mid" aria-hidden="true" />
