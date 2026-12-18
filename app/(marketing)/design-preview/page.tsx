@@ -7,6 +7,11 @@ import { pageMetadata } from "@/lib/seo";
 import { CALCULATOR_CONFIG } from "@/lib/calculator-config";
 import { DesignPreviewClient } from "./preview-client";
 
+// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
+// Remove this opt-out after verifying the segment passes validation without it.
+// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
+export const instant = false;
+
 export const metadata: Metadata = pageMetadata({
   title: "Design & Palette Approval Gate (v4 Brief) | PPF",
   description:

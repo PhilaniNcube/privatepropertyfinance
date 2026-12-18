@@ -3,6 +3,11 @@ import { LegalPage } from "@/components/site/legal-page";
 import { pageMetadata } from "@/lib/seo";
 import { SITE } from "@/lib/content/site";
 
+// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
+// Remove this opt-out after verifying the segment passes validation without it.
+// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
+export const instant = false;
+
 export const metadata: Metadata = pageMetadata({
   title: "Privacy Policy | Private Property Finance",
   description:

@@ -12,6 +12,11 @@ import { organisationSchema, websiteSchema } from "@/lib/schema";
 import { buildLanguageAlternates } from "@/lib/seo";
 import { SITE } from "@/lib/content/site";
 
+// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
+// Remove this opt-out after verifying the segment passes validation without it.
+// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
+export const instant = false;
+
 const serif = Source_Serif_4({
   subsets: ["latin"],
   display: "swap",

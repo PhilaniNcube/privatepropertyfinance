@@ -44,6 +44,11 @@ import {
   selectClass,
 } from "@/components/leads/ui";
 
+// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
+// Remove this opt-out after verifying the segment passes validation without it.
+// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Directors & PSCs",
 };
@@ -118,7 +123,6 @@ export default function DirectorsPage({
           </>
         }
       />
-
       <Suspense fallback={<DirectorsFormFallback />}>
         {searchParams.then((params) => {
           const mode = resolveMode(first(params.mode));
@@ -207,7 +211,6 @@ export default function DirectorsPage({
                   By officer name
                 </Link>
               </div>
-
               {mode === "companies" && liveConfigured ? (
                 <Suspense fallback={<DirectorsIndexBannerSkeleton />}>
                   <DirectorsIndexBanner
@@ -216,7 +219,6 @@ export default function DirectorsPage({
                   />
                 </Suspense>
               ) : null}
-
               <Panel
                 eyebrow="Search register"
                 title={
@@ -498,7 +500,6 @@ export default function DirectorsPage({
                   </div>
                 </form>
               </Panel>
-
               {!shouldRun ? (
                 <Panel eyebrow="Results" title="Ready to search">
                   <EmptyState

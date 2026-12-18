@@ -29,6 +29,11 @@ import {
 } from "@/components/leads/sections/overview-sections";
 import { PageHeader, Panel, Pill } from "@/components/leads/ui";
 
+// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
+// Remove this opt-out after verifying the segment passes validation without it.
+// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Overview",
 };
@@ -66,7 +71,6 @@ export default function LeadsOverviewPage() {
           </>
         }
       />
-
       {mode === "demo" ? (
         <div className="flex flex-wrap items-start justify-between gap-3 border border-[#FEDF89] bg-[#FFFAEB] px-4 py-3 text-[#93370D] sm:px-5">
           <div className="flex max-w-3xl items-start gap-2.5">
@@ -109,11 +113,9 @@ export default function LeadsOverviewPage() {
           </Link>
         </div>
       )}
-
       <Suspense fallback={<OverviewStatsSkeleton />}>
         <OverviewStatsSection />
       </Suspense>
-
       <section>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -205,11 +207,9 @@ export default function LeadsOverviewPage() {
           ))}
         </div>
       </section>
-
       <Suspense fallback={<OverviewPriorityAndExitsSkeleton />}>
         <OverviewPriorityAndExitsSection />
       </Suspense>
-
       <Panel
         eyebrow="How it works"
         title="From public filing to qualified conversation"

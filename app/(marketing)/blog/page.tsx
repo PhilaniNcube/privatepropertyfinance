@@ -11,6 +11,11 @@ import { getArticles } from "@/lib/payload/queries";
 import { blogListSchema, breadcrumbSchema } from "@/lib/schema";
 import { pageMetadata } from "@/lib/seo";
 
+// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
+// Remove this opt-out after verifying the segment passes validation without it.
+// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
+export const instant = false;
+
 export const metadata: Metadata = pageMetadata({
   title: "Insights & Articles | Private Property Finance",
   description:
