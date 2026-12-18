@@ -9,6 +9,7 @@ import {
   buildExitWindowSummary,
   enrichCharges,
   selectPrimaryCharge,
+  selectRefinanceCharge,
   type RawChargeInput,
 } from "./scoring";
 import type {
@@ -572,7 +573,9 @@ export function qualifyDemoRecord(
     now,
   );
   const watchlistCharge = selectPrimaryCharge(charges);
-  const estimatedExitWindow = buildExitWindowSummary(watchlistCharge);
+  const estimatedExitWindow = buildExitWindowSummary(
+    watchlistCharge ?? selectRefinanceCharge(charges),
+  );
   const activeChargeCount = charges.filter((charge) => charge.isActive).length;
   const maxAppointments = officers.reduce(
     (highest, officer) => Math.max(highest, officer.appointmentCount ?? 0),

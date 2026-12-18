@@ -68,6 +68,8 @@ export type PscSummary = {
   ceasedOn?: string | null;
 };
 
+export type ChargesFilter = "all" | "outstanding" | "completing-12m";
+
 export type ChargeSummary = {
   id?: string;
   chargeCode?: string | null;
@@ -90,6 +92,10 @@ export type ChargeSummary = {
   isActive: boolean;
   isInExitWindow: boolean;
   isExitWindowUpcoming: boolean;
+  refinanceTermMonths?: number | null;
+  refinanceWindowType?: "bridge" | "term-2y" | "term-3y" | "term-5y" | null;
+  monthsUntilMaturity?: number | null;
+  isCompletingWithin12Months?: boolean;
 };
 
 export type ExitWindowSummary = {
@@ -99,6 +105,8 @@ export type ExitWindowSummary = {
   estimatedMaturityDate: string;
   chargeCode?: string | null;
   inWindow: boolean;
+  termLabel?: string;
+  monthsUntilMaturity?: number | null;
 };
 
 export type QualifiedCompany = {
@@ -402,6 +410,7 @@ export type DirectoryPersonCompanyMatch = {
   notifiedOn?: string | null;
   ceasedOn?: string | null;
   active: boolean;
+  outstandingChargesCount?: number | null;
 };
 
 export type DirectoryPersonRow = {
@@ -426,6 +435,7 @@ export type DirectoryPersonRow = {
   companies: DirectoryPersonCompanyMatch[];
   primaryCompanyNumber: string;
   primaryCompanyName: string;
+  outstandingChargesCount?: number | null;
   isDemo: boolean;
 };
 

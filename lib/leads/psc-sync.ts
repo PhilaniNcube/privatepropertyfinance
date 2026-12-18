@@ -11,6 +11,7 @@ import { isNonUkLocation, joinAddressParts, normalizePersonName } from "./format
 import {
   ensurePscFtsIndex,
   ensurePscIndexSchema,
+  getMortgageIndexStatus,
   getTursoClient,
   invalidatePscIndexStatusCache,
   refreshPscIndexStats,
@@ -25,6 +26,8 @@ export type PscSyncOptions = {
   maxPscParts?: number;
   startPscPart?: number;
   uploadConcurrency?: number;
+  mortgagesOnly?: boolean;
+  forceMortgageSync?: boolean;
   dryRun?: boolean;
   client?: Client;
   onProgress?: (message: string) => void;
@@ -34,12 +37,17 @@ export type PscSyncResult = {
   runId: string;
   scope: PscSyncScope;
   snapshotDate: string | null;
+  companySnapshotDate: string | null;
   companiesLoaded: number;
   pscsScanned: number;
   pscsMatched: number;
   rowsUpserted: number;
   rowsUnchanged: number;
   rowsPruned: number;
+  mortgagesUpserted: number;
+  mortgagesUnchanged: number;
+  mortgagesPruned: number;
+  mortgagesSkipped: boolean;
   dryRun: boolean;
 };
 
@@ -146,6 +154,7 @@ export async function discoverBulkSnapshotUrls(): Promise<{
   companyUrls: string[];
   pscUrls: string[];
   snapshotDate: string | null;
+  companySnapshotDate: string | null;
 }> {
   const fetchPage = (url: string, label: string) =>
     withRetry(
@@ -241,13 +250,15 @@ export async function discoverBulkSnapshotUrls(): Promise<{
     );
   }
 
+  const companySnapshotDate = dedupedCompany[0]?.date ?? null;
   const snapshotDate =
-    dedupedPsc[0]?.date ?? dedupedCompany[0]?.date ?? null;
+    dedupedPsc[0]?.date ?? companySnapshotDate ?? null;
 
   return {
     companyUrls: dedupedCompany.map((item) => item.url),
     pscUrls: dedupedPsc.map((item) => item.url),
     snapshotDate,
+    companySnapshotDate,
   };
 }
 
@@ -457,6 +468,184 @@ type StagingCompany = {
   isPropertySic: number;
 };
 
+type StagingMortgage = {
+  companyNumber: string;
+  companyName: string;
+  companyStatus: string;
+  companyType: string;
+  sicCodes: string;
+  incorporatedOn: string | null;
+  accountsCategory: string | null;
+  location: string | null;
+  mortOutstanding: number;
+  mortCharges: number;
+  mortPartSatisfied: number;
+  isPropertySic: number;
+  rowHash: string;
+};
+
+function parseNonNegativeInt(value?: string | null): number {
+  const num = Number((value ?? "").trim());
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.floor(num);
+}
+
+function normalizeAccountsCategory(value?: string | null): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  return trimmed
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function computeMortgageRowHash(
+  record: Omit<StagingMortgage, "rowHash">,
+): string {
+  const payload = [
+    record.companyNumber,
+    record.companyName,
+    record.companyStatus,
+    record.companyType,
+    record.sicCodes,
+    record.incorporatedOn ?? "",
+    record.accountsCategory ?? "",
+    record.location ?? "",
+    record.mortOutstanding,
+    record.mortCharges,
+    record.mortPartSatisfied,
+    record.isPropertySic,
+  ].join("|");
+  return crypto.createHash("sha1").update(payload).digest("hex").slice(0, 16);
+}
+
+async function flushStagingMortgages(
+  stagingClient: Client,
+  rows: StagingMortgage[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  const statements: Array<{
+    sql: string;
+    args: Array<string | number | null>;
+  }> = [];
+
+  for (let i = 0; i < rows.length; i += 70) {
+    const chunk = rows.slice(i, i + 70);
+    const placeholders = chunk
+      .map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .join(", ");
+    const args: Array<string | number | null> = [];
+    for (const row of chunk) {
+      args.push(
+        row.companyNumber,
+        row.companyName,
+        row.companyStatus,
+        row.companyType,
+        row.sicCodes,
+        row.incorporatedOn,
+        row.accountsCategory,
+        row.location,
+        row.mortOutstanding,
+        row.mortCharges,
+        row.mortPartSatisfied,
+        row.isPropertySic,
+        row.rowHash,
+      );
+    }
+    statements.push({
+      sql: `INSERT OR REPLACE INTO staging_mortgages (
+        company_number, company_name, company_status, company_type, sic_codes,
+        incorporated_on, accounts_category, location,
+        mort_outstanding, mort_charges, mort_part_satisfied, is_property_sic, row_hash
+      ) VALUES ${placeholders}`,
+      args,
+    });
+  }
+
+  await stagingClient.batch(statements, "write");
+}
+
+async function upsertTursoMortgageBatch(
+  tursoClient: Client,
+  rows: StagingMortgage[],
+  log?: (message: string) => void,
+): Promise<void> {
+  if (rows.length === 0) return;
+  const rowsPerStmt = 60;
+  const stmtsPerBatch = 25;
+  const batchTarget = rowsPerStmt * stmtsPerBatch;
+
+  for (let batchStart = 0; batchStart < rows.length; batchStart += batchTarget) {
+    const batchSlice = rows.slice(batchStart, batchStart + batchTarget);
+    const statements: Array<{
+      sql: string;
+      args: Array<string | number | null>;
+    }> = [];
+
+    for (let i = 0; i < batchSlice.length; i += rowsPerStmt) {
+      const chunk = batchSlice.slice(i, i + rowsPerStmt);
+      const placeholders = chunk
+        .map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .join(", ");
+      const args: Array<string | number | null> = [];
+      for (const row of chunk) {
+        args.push(
+          row.companyNumber,
+          row.companyName,
+          row.companyStatus,
+          row.companyType,
+          row.sicCodes,
+          row.incorporatedOn,
+          row.accountsCategory,
+          row.location,
+          row.mortOutstanding,
+          row.mortCharges,
+          row.mortPartSatisfied,
+          row.isPropertySic,
+          row.rowHash,
+        );
+      }
+      statements.push({
+        sql: `INSERT INTO ch_company_mortgages (
+          company_number, company_name, company_status, company_type, sic_codes,
+          incorporated_on, accounts_category, location,
+          mort_outstanding, mort_charges, mort_part_satisfied, is_property_sic, row_hash
+        ) VALUES ${placeholders}
+        ON CONFLICT(company_number) DO UPDATE SET
+          company_name = excluded.company_name,
+          company_status = excluded.company_status,
+          company_type = excluded.company_type,
+          sic_codes = excluded.sic_codes,
+          incorporated_on = excluded.incorporated_on,
+          accounts_category = excluded.accounts_category,
+          location = excluded.location,
+          mort_outstanding = excluded.mort_outstanding,
+          mort_charges = excluded.mort_charges,
+          mort_part_satisfied = excluded.mort_part_satisfied,
+          is_property_sic = excluded.is_property_sic,
+          row_hash = excluded.row_hash`,
+        args,
+      });
+    }
+
+    await withRetry(
+      `Turso mortgage batch upsert (${batchSlice.length} rows)`,
+      () => tursoClient.batch(statements, "write"),
+      {
+        maxAttempts: 5,
+        baseDelayMs: 2000,
+        onRetry: log
+          ? (attempt, maxAttempts, error, delayMs) => {
+              log(
+                `[Retry ${attempt}/${maxAttempts - 1}] Turso mortgage batch upsert (${batchSlice.length} rows) failed (${collectErrorText(error)}); retrying in ${delayMs}ms...`,
+              );
+            }
+          : undefined,
+      },
+    );
+  }
+}
+
 async function flushStagingCompanies(
   stagingClient: Client,
   rows: StagingCompany[],
@@ -645,16 +834,20 @@ export async function runFullPscSync(
     options.scope ??
     (process.env.PSC_SYNC_SCOPE === "all" ? "all" : "property-and-overseas");
   const dryRun = Boolean(options.dryRun);
+  const mortgagesOnly = Boolean(options.mortgagesOnly);
+  const forceMortgageSync = Boolean(options.forceMortgageSync);
   const log = options.onProgress ?? ((msg: string) => console.log(msg));
   const tursoClient = options.client ?? getTursoClient();
 
   await ensurePscIndexSchema(tursoClient);
-  await ensurePscFtsIndex(tursoClient);
+  if (!mortgagesOnly) {
+    await ensurePscFtsIndex(tursoClient);
+  }
 
   const runId = `psc-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
   const startedAt = new Date().toISOString();
 
-  if (!dryRun) {
+  if (!dryRun && !mortgagesOnly) {
     await tursoClient.execute({
       sql: `INSERT INTO ch_sync_runs (id, scope, status, started_at) VALUES (?, ?, 'running', ?)`,
       args: [runId, scope, startedAt],
@@ -670,12 +863,17 @@ export async function runFullPscSync(
   let lastUploadLogCount = 0;
 
   let snapshotDate: string | null = null;
+  let companySnapshotDate: string | null = null;
   let companiesLoaded = 0;
   let pscsScanned = 0;
   let pscsMatched = 0;
   let rowsUpserted = 0;
   let rowsUnchanged = 0;
   let rowsPruned = 0;
+  let mortgagesUpserted = 0;
+  let mortgagesUnchanged = 0;
+  let mortgagesPruned = 0;
+  let mortgagesSkipped = false;
 
   const pendingUpserts: PscDirectoryRecord[] = [];
   const inFlightUploads = new Set<Promise<void>>();
@@ -757,51 +955,79 @@ export async function runFullPscSync(
           sic_codes TEXT NOT NULL,
           is_property_sic INTEGER NOT NULL DEFAULT 0
         )`,
+        `CREATE TABLE staging_mortgages (
+          company_number TEXT PRIMARY KEY,
+          company_name TEXT NOT NULL,
+          company_status TEXT NOT NULL,
+          company_type TEXT NOT NULL,
+          sic_codes TEXT NOT NULL,
+          incorporated_on TEXT,
+          accounts_category TEXT,
+          location TEXT,
+          mort_outstanding INTEGER NOT NULL DEFAULT 0,
+          mort_charges INTEGER NOT NULL DEFAULT 0,
+          mort_part_satisfied INTEGER NOT NULL DEFAULT 0,
+          is_property_sic INTEGER NOT NULL DEFAULT 0,
+          row_hash TEXT NOT NULL
+        )`,
+        `CREATE TABLE remote_mortgage_hashes (
+          company_number TEXT PRIMARY KEY,
+          row_hash TEXT NOT NULL,
+          seen INTEGER NOT NULL DEFAULT 0
+        )`,
       ],
       "write",
     );
 
+    const existingMortgageMeta = await getMortgageIndexStatus({
+      bypassCache: true,
+      client: tursoClient,
+    });
+
     // 1. Snapshot existing (id, row_hash) from Turso into local staging for diffing.
-    log("Loading existing index hashes from Turso for diff-sync...");
-    let lastId = "";
-    let existingTotal = 0;
-    while (true) {
-      const pageRes = await withRetry(
-        "Turso hash pagination read",
-        () =>
-          tursoClient.execute({
-            sql: `SELECT id, row_hash FROM ch_psc_directory WHERE id > ? ORDER BY id ASC LIMIT ${REMOTE_HASH_PAGE_SIZE}`,
-            args: [lastId],
-          }),
-        { maxAttempts: 4, baseDelayMs: 1500 },
-      );
-      if (pageRes.rows.length === 0) break;
+    if (!mortgagesOnly) {
+      log("Loading existing index hashes from Turso for diff-sync...");
+      let lastId = "";
+      let existingTotal = 0;
+      while (true) {
+        const pageRes = await withRetry(
+          "Turso hash pagination read",
+          () =>
+            tursoClient.execute({
+              sql: `SELECT id, row_hash FROM ch_psc_directory WHERE id > ? ORDER BY id ASC LIMIT ${REMOTE_HASH_PAGE_SIZE}`,
+              args: [lastId],
+            }),
+          { maxAttempts: 4, baseDelayMs: 1500 },
+        );
+        if (pageRes.rows.length === 0) break;
 
-      const insertStmts: Array<{ sql: string; args: Array<string> }> = [];
-      for (let i = 0; i < pageRes.rows.length; i += 250) {
-        const chunk = pageRes.rows.slice(i, i + 250);
-        const placeholders = chunk.map(() => "(?, ?, 0)").join(", ");
-        const args: string[] = [];
-        for (const row of chunk) {
-          args.push(String(row.id), String(row.row_hash));
+        const insertStmts: Array<{ sql: string; args: Array<string> }> = [];
+        for (let i = 0; i < pageRes.rows.length; i += 250) {
+          const chunk = pageRes.rows.slice(i, i + 250);
+          const placeholders = chunk.map(() => "(?, ?, 0)").join(", ");
+          const args: string[] = [];
+          for (const row of chunk) {
+            args.push(String(row.id), String(row.row_hash));
+          }
+          insertStmts.push({
+            sql: `INSERT INTO remote_hashes (id, row_hash, seen) VALUES ${placeholders}`,
+            args,
+          });
         }
-        insertStmts.push({
-          sql: `INSERT INTO remote_hashes (id, row_hash, seen) VALUES ${placeholders}`,
-          args,
-        });
-      }
-      await stagingClient.batch(insertStmts, "write");
+        await stagingClient.batch(insertStmts, "write");
 
-      existingTotal += pageRes.rows.length;
-      lastId = String(pageRes.rows[pageRes.rows.length - 1].id);
-      if (pageRes.rows.length < REMOTE_HASH_PAGE_SIZE) break;
+        existingTotal += pageRes.rows.length;
+        lastId = String(pageRes.rows[pageRes.rows.length - 1].id);
+        if (pageRes.rows.length < REMOTE_HASH_PAGE_SIZE) break;
+      }
+      log(`Loaded ${existingTotal.toLocaleString("en-GB")} existing Turso hashes.`);
     }
-    log(`Loaded ${existingTotal.toLocaleString("en-GB")} existing Turso hashes.`);
 
     // 2. Discover Companies House snapshot URLs.
     log("Discovering latest Companies House bulk snapshot URLs...");
     const discovered = await discoverBulkSnapshotUrls();
     snapshotDate = discovered.snapshotDate;
+    companySnapshotDate = discovered.companySnapshotDate;
     const companyUrls = options.maxCompanyParts
       ? discovered.companyUrls.slice(0, options.maxCompanyParts)
       : discovered.companyUrls;
@@ -823,6 +1049,16 @@ export async function runFullPscSync(
       `Snapshot date ${snapshotDate ?? "unknown"}: ${companyUrls.length} company part(s), ${pscUrls.length} PSC part(s) (starting at PSC part ${startPartIndex + 1}/${totalPscParts}, concurrency=${uploadConcurrency}, batch=${TURSO_BATCH_TARGET_ROWS} rows).`,
     );
 
+    const shouldSyncMortgages =
+      !options.maxCompanyParts &&
+      (forceMortgageSync ||
+        mortgagesOnly ||
+        !existingMortgageMeta.hasRows ||
+        Boolean(
+          companySnapshotDate &&
+            companySnapshotDate !== existingMortgageMeta.snapshotDate,
+        ));
+
     // 3. Download and stream Basic Company Data CSVs into local staging SQLite.
     const partZipPath = path.join(tempDir, "current-part.zip");
     for (let idx = 0; idx < companyUrls.length; idx += 1) {
@@ -830,6 +1066,7 @@ export async function runFullPscSync(
       log(`Downloading & streaming company part ${idx + 1}/${companyUrls.length}: ${url}`);
       let headerMap: Record<string, number> | null = null;
       let batch: StagingCompany[] = [];
+      let mortgageBatch: StagingMortgage[] = [];
 
       try {
         await downloadZipToTempFile(url, partZipPath, log);
@@ -875,19 +1112,77 @@ export async function runFullPscSync(
           }
 
           const isProp = sics.some(isPropertyOrDevSic) ? 1 : 0;
-          batch.push({
-            companyNumber: num,
-            companyName: name || `Company ${num}`,
-            companyStatus: status,
-            companyType: category,
-            sicCodes: sics.join(","),
-            isPropertySic: isProp,
-          });
+          const companyName = name || `Company ${num}`;
+          const sicCodesStr = sics.join(",");
+
+          if (!mortgagesOnly) {
+            batch.push({
+              companyNumber: num,
+              companyName,
+              companyStatus: status,
+              companyType: category,
+              sicCodes: sicCodesStr,
+              isPropertySic: isProp,
+            });
+          }
+
+          if (
+            shouldSyncMortgages &&
+            (status === "active" || status === "registered")
+          ) {
+            const mortOutstanding = parseNonNegativeInt(
+              cols[headerMap["Mortgages.NumMortOutstanding"]],
+            );
+            if (mortOutstanding > 0) {
+              const mortCharges = parseNonNegativeInt(
+                cols[headerMap["Mortgages.NumMortCharges"]],
+              );
+              const mortPartSatisfied = parseNonNegativeInt(
+                cols[headerMap["Mortgages.NumMortPartSatisfied"]],
+              );
+              const incorporatedOn = parseUkSlashDateToIso(
+                cols[headerMap["IncorporationDate"]],
+              );
+              const accountsCategory = normalizeAccountsCategory(
+                cols[headerMap["Accounts.AccountCategory"]],
+              );
+              const location =
+                joinAddressParts([
+                  cols[headerMap["RegAddress.PostTown"]],
+                  cols[headerMap["RegAddress.County"]],
+                  cols[headerMap["RegAddress.PostCode"]],
+                ]) || null;
+              const baseMortgage: Omit<StagingMortgage, "rowHash"> = {
+                companyNumber: num,
+                companyName,
+                companyStatus: status,
+                companyType: category,
+                sicCodes: sicCodesStr,
+                incorporatedOn,
+                accountsCategory,
+                location,
+                mortOutstanding,
+                mortCharges,
+                mortPartSatisfied,
+                isPropertySic: isProp,
+              };
+              mortgageBatch.push({
+                ...baseMortgage,
+                rowHash: computeMortgageRowHash(baseMortgage),
+              });
+            }
+          }
 
           if (batch.length >= STAGING_COMPANY_BATCH_SIZE) {
             await flushStagingCompanies(stagingClient, batch);
             companiesLoaded += batch.length;
             batch = [];
+          } else if (mortgagesOnly && !batch.length) {
+            companiesLoaded += 1;
+          }
+          if (mortgageBatch.length >= STAGING_COMPANY_BATCH_SIZE) {
+            await flushStagingMortgages(stagingClient, mortgageBatch);
+            mortgageBatch = [];
           }
         }
 
@@ -895,10 +1190,257 @@ export async function runFullPscSync(
           await flushStagingCompanies(stagingClient, batch);
           companiesLoaded += batch.length;
         }
+        if (mortgageBatch.length > 0) {
+          await flushStagingMortgages(stagingClient, mortgageBatch);
+        }
       } finally {
         await fs.unlink(partZipPath).catch(() => {});
       }
       log(`Company part ${idx + 1} complete (${companiesLoaded.toLocaleString("en-GB")} total).`);
+    }
+
+    // 3b. Diff-sync slim ch_company_mortgages table (only when monthly snapshot changed or forced).
+    if (shouldSyncMortgages) {
+      log(
+        `Syncing ch_company_mortgages (snapshot ${companySnapshotDate ?? "unknown"})...`,
+      );
+      const indexedCompanies = new Set<string>();
+      if (scope !== "all") {
+        let lastCompanyNum = "";
+        while (true) {
+          const res = await withRetry(
+            "Turso PSC company_number read",
+            () =>
+              tursoClient.execute({
+                sql: `SELECT company_number FROM ch_psc_directory WHERE company_number > ? ORDER BY company_number ASC LIMIT ${REMOTE_HASH_PAGE_SIZE}`,
+                args: [lastCompanyNum],
+              }),
+            { maxAttempts: 4, baseDelayMs: 1500 },
+          );
+          if (res.rows.length === 0) break;
+          for (const row of res.rows) {
+            indexedCompanies.add(String(row.company_number));
+          }
+          lastCompanyNum = String(res.rows[res.rows.length - 1].company_number);
+          if (res.rows.length < REMOTE_HASH_PAGE_SIZE) break;
+        }
+      }
+
+      let lastMortKey = "";
+      let existingMortTotal = 0;
+      while (true) {
+        const res = await withRetry(
+          "Turso mortgage hash pagination read",
+          () =>
+            tursoClient.execute({
+              sql: `SELECT company_number, row_hash FROM ch_company_mortgages WHERE company_number > ? ORDER BY company_number ASC LIMIT ${REMOTE_HASH_PAGE_SIZE}`,
+              args: [lastMortKey],
+            }),
+          { maxAttempts: 4, baseDelayMs: 1500 },
+        );
+        if (res.rows.length === 0) break;
+        const stmts: Array<{ sql: string; args: string[] }> = [];
+        for (let i = 0; i < res.rows.length; i += 250) {
+          const chunk = res.rows.slice(i, i + 250);
+          const placeholders = chunk.map(() => "(?, ?, 0)").join(", ");
+          const args: string[] = [];
+          for (const row of chunk) {
+            args.push(String(row.company_number), String(row.row_hash));
+          }
+          stmts.push({
+            sql: `INSERT INTO remote_mortgage_hashes (company_number, row_hash, seen) VALUES ${placeholders}`,
+            args,
+          });
+        }
+        await stagingClient.batch(stmts, "write");
+        existingMortTotal += res.rows.length;
+        lastMortKey = String(res.rows[res.rows.length - 1].company_number);
+        if (res.rows.length < REMOTE_HASH_PAGE_SIZE) break;
+      }
+      log(
+        `Loaded ${existingMortTotal.toLocaleString("en-GB")} existing mortgage hashes.`,
+      );
+
+      let companiesWithOutstanding = 0;
+      let propertyWithOutstanding = 0;
+      let mortOffset = "";
+      const mortPageSize = 5000;
+      const toUpsertMort: StagingMortgage[] = [];
+
+      while (true) {
+        const pageRes = await stagingClient.execute({
+          sql: `SELECT
+              company_number, company_name, company_status, company_type, sic_codes,
+              incorporated_on, accounts_category, location,
+              mort_outstanding, mort_charges, mort_part_satisfied, is_property_sic, row_hash
+            FROM staging_mortgages
+            WHERE company_number > ?
+            ORDER BY company_number ASC
+            LIMIT ${mortPageSize}`,
+          args: [mortOffset],
+        });
+        if (pageRes.rows.length === 0) break;
+
+        const kept: StagingMortgage[] = [];
+        for (const row of pageRes.rows) {
+          const companyNumber = String(row.company_number);
+          const companyType = String(row.company_type);
+          const isPropertySic = Number(row.is_property_sic ?? 0);
+          const include =
+            scope === "all" ||
+            isPropertySic === 1 ||
+            companyType === "registered-overseas-entity" ||
+            indexedCompanies.has(companyNumber);
+          if (!include) continue;
+
+          companiesWithOutstanding += 1;
+          if (isPropertySic === 1) propertyWithOutstanding += 1;
+
+          kept.push({
+            companyNumber,
+            companyName: String(row.company_name),
+            companyStatus: String(row.company_status),
+            companyType,
+            sicCodes: String(row.sic_codes),
+            incorporatedOn: row.incorporated_on ? String(row.incorporated_on) : null,
+            accountsCategory: row.accounts_category
+              ? String(row.accounts_category)
+              : null,
+            location: row.location ? String(row.location) : null,
+            mortOutstanding: Number(row.mort_outstanding ?? 0),
+            mortCharges: Number(row.mort_charges ?? 0),
+            mortPartSatisfied: Number(row.mort_part_satisfied ?? 0),
+            isPropertySic,
+            rowHash: String(row.row_hash),
+          });
+        }
+
+        if (kept.length > 0) {
+          const existingHashes = new Map<string, string>();
+          for (let i = 0; i < kept.length; i += LOOKUP_BATCH_SIZE) {
+            const chunkNums = kept.slice(i, i + LOOKUP_BATCH_SIZE).map((r) => r.companyNumber);
+            const placeholders = chunkNums.map(() => "?").join(", ");
+            const existingRes = await stagingClient.execute({
+              sql: `SELECT company_number, row_hash FROM remote_mortgage_hashes WHERE company_number IN (${placeholders})`,
+              args: chunkNums,
+            });
+            for (const er of existingRes.rows) {
+              existingHashes.set(String(er.company_number), String(er.row_hash));
+            }
+          }
+
+          const markStmts: Array<{ sql: string; args: string[] }> = [];
+          for (let i = 0; i < kept.length; i += LOOKUP_BATCH_SIZE) {
+            const chunkNums = kept.slice(i, i + LOOKUP_BATCH_SIZE).map((r) => r.companyNumber);
+            const placeholders = chunkNums.map(() => "?").join(", ");
+            markStmts.push({
+              sql: `UPDATE remote_mortgage_hashes SET seen = 1 WHERE company_number IN (${placeholders})`,
+              args: chunkNums,
+            });
+          }
+          await stagingClient.batch(markStmts, "write");
+
+          for (const rec of kept) {
+            if (existingHashes.get(rec.companyNumber) === rec.rowHash) {
+              mortgagesUnchanged += 1;
+            } else {
+              toUpsertMort.push(rec);
+            }
+          }
+
+          if (toUpsertMort.length >= 1500) {
+            const flushChunk = toUpsertMort.splice(0, toUpsertMort.length);
+            if (!dryRun) {
+              await upsertTursoMortgageBatch(tursoClient, flushChunk, log);
+            }
+            mortgagesUpserted += flushChunk.length;
+          }
+        }
+
+        mortOffset = String(pageRes.rows[pageRes.rows.length - 1].company_number);
+        if (pageRes.rows.length < mortPageSize) break;
+      }
+
+      if (toUpsertMort.length > 0) {
+        if (!dryRun) {
+          await upsertTursoMortgageBatch(tursoClient, toUpsertMort, log);
+        }
+        mortgagesUpserted += toUpsertMort.length;
+      }
+
+      if (!dryRun) {
+        while (true) {
+          const staleMort = await stagingClient.execute(
+            `SELECT company_number FROM remote_mortgage_hashes WHERE seen = 0 LIMIT ${LOOKUP_BATCH_SIZE}`,
+          );
+          if (staleMort.rows.length === 0) break;
+          const staleNums = staleMort.rows.map((r) => String(r.company_number));
+          const placeholders = staleNums.map(() => "?").join(", ");
+          await withRetry(
+            `Turso mortgage stale prune (${staleNums.length} rows)`,
+            () =>
+              tursoClient.execute({
+                sql: `DELETE FROM ch_company_mortgages WHERE company_number IN (${placeholders})`,
+                args: staleNums,
+              }),
+            { maxAttempts: 4, baseDelayMs: 1500 },
+          );
+          await stagingClient.execute({
+            sql: `DELETE FROM remote_mortgage_hashes WHERE company_number IN (${placeholders})`,
+            args: staleNums,
+          });
+          mortgagesPruned += staleNums.length;
+        }
+
+        await tursoClient.execute({
+          sql: `INSERT INTO ch_mortgage_sync_meta (
+              id, snapshot_date, companies_with_outstanding, property_with_outstanding, updated_at
+            ) VALUES (1, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              snapshot_date = excluded.snapshot_date,
+              companies_with_outstanding = excluded.companies_with_outstanding,
+              property_with_outstanding = excluded.property_with_outstanding,
+              updated_at = excluded.updated_at`,
+          args: [
+            companySnapshotDate,
+            companiesWithOutstanding,
+            propertyWithOutstanding,
+            new Date().toISOString(),
+          ],
+        });
+        invalidatePscIndexStatusCache();
+      }
+
+      log(
+        `Mortgage sync complete: total=${companiesWithOutstanding.toLocaleString("en-GB")}, property=${propertyWithOutstanding.toLocaleString("en-GB")}, upserted=${mortgagesUpserted.toLocaleString("en-GB")}, unchanged=${mortgagesUnchanged.toLocaleString("en-GB")}, pruned=${mortgagesPruned.toLocaleString("en-GB")}.`,
+      );
+    } else {
+      mortgagesSkipped = true;
+      log(
+        options.maxCompanyParts
+          ? "Skipping ch_company_mortgages sync (partial --max-company-parts run)."
+          : `Skipping ch_company_mortgages sync (BasicCompanyData snapshot ${companySnapshotDate ?? "unknown"} already synced).`,
+      );
+    }
+
+    if (mortgagesOnly) {
+      return {
+        runId,
+        scope,
+        snapshotDate,
+        companySnapshotDate,
+        companiesLoaded,
+        pscsScanned: 0,
+        pscsMatched: 0,
+        rowsUpserted: 0,
+        rowsUnchanged: 0,
+        rowsPruned: 0,
+        mortgagesUpserted,
+        mortgagesUnchanged,
+        mortgagesPruned,
+        mortgagesSkipped,
+        dryRun,
+      };
     }
 
     // 4. Stream PSC snapshots, join company metadata, diff-check, and batch-upsert to Turso.
@@ -1167,12 +1709,17 @@ export async function runFullPscSync(
       runId,
       scope,
       snapshotDate,
+      companySnapshotDate,
       companiesLoaded,
       pscsScanned,
       pscsMatched,
       rowsUpserted,
       rowsUnchanged,
       rowsPruned,
+      mortgagesUpserted,
+      mortgagesUnchanged,
+      mortgagesPruned,
+      mortgagesSkipped,
       dryRun,
     };
   } catch (error) {
@@ -1180,7 +1727,7 @@ export async function runFullPscSync(
       await Promise.allSettled(Array.from(inFlightUploads));
     }
     const message = error instanceof Error ? error.message : String(error);
-    if (!dryRun) {
+    if (!dryRun && !mortgagesOnly) {
       try {
         await tursoClient.execute({
           sql: `UPDATE ch_sync_runs SET

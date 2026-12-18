@@ -214,6 +214,17 @@ export function PeopleDirectoryTable({
                               +{extraCompanyCount} more
                             </Pill>
                           ) : null}
+                          {(primaryCompany.outstandingChargesCount ?? 0) > 0 ? (
+                            <Pill
+                              tone="warning"
+                              className="text-[10px] tabular-nums"
+                            >
+                              {primaryCompany.outstandingChargesCount} outstanding charge
+                              {primaryCompany.outstandingChargesCount === 1
+                                ? ""
+                                : "s"}
+                            </Pill>
+                          ) : null}
                           {savedId ? (
                             <Link
                               href={`/leads/pipeline/${savedId}`}

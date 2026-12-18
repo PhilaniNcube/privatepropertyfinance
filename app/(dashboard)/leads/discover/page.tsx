@@ -13,6 +13,7 @@ import {
   COMPANY_TYPE_OPTIONS,
   getPlaybook,
   normaliseDateInput,
+  parseChargesFilter,
   parsePage,
   PLAYBOOKS,
   playbookDefaultFilters,
@@ -118,6 +119,9 @@ export default function DiscoverPage({
             ? Math.min(8, Math.max(3, Number(limitParam) || 5))
             : (defaults.limit ?? 5);
           const page = parsePage(first(params.page));
+          const chargesFilter = hasKey(params, "chargesFilter")
+            ? parseChargesFilter(first(params.chargesFilter))
+            : (defaults.chargesFilter ?? "all");
 
           const filters: LeadDiscoveryFilters = {
             playbook: playbookId,
@@ -140,6 +144,7 @@ export default function DiscoverPage({
             incorporatedTo: hasKey(params, "incorporatedTo")
               ? normaliseDateInput(first(params.incorporatedTo))
               : (defaults.incorporatedTo ?? ""),
+            chargesFilter,
             limit,
             page,
           };
@@ -358,6 +363,25 @@ export default function DiscoverPage({
                         <option value="3">3 companies (~15 API calls)</option>
                         <option value="5">5 companies (~25 API calls)</option>
                         <option value="8">8 companies (~40 API calls)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="chargesFilter" className={labelClass}>
+                        Charges / refinance filter
+                      </label>
+                      <select
+                        id="chargesFilter"
+                        name="chargesFilter"
+                        defaultValue={filters.chargesFilter ?? "all"}
+                        className={selectClass}
+                      >
+                        <option value="all">Any (all companies)</option>
+                        <option value="outstanding">
+                          Outstanding charges only
+                        </option>
+                        <option value="completing-12m">
+                          Charges completing within 12 months
+                        </option>
                       </select>
                     </div>
                   </div>

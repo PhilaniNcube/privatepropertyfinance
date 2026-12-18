@@ -16,6 +16,8 @@ function parseArgs(argv: string[]): {
   maxPscParts?: number;
   startPscPart?: number;
   uploadConcurrency?: number;
+  mortgagesOnly: boolean;
+  forceMortgageSync: boolean;
   dryRun: boolean;
 } {
   let scope: PscSyncScope | undefined;
@@ -23,6 +25,8 @@ function parseArgs(argv: string[]): {
   let maxPscParts: number | undefined;
   let startPscPart: number | undefined;
   let uploadConcurrency: number | undefined;
+  let mortgagesOnly = false;
+  let forceMortgageSync = false;
   let dryRun = false;
 
   for (const arg of argv) {
@@ -45,6 +49,10 @@ function parseArgs(argv: string[]): {
       if (Number.isFinite(num) && num > 0) {
         uploadConcurrency = Math.floor(num);
       }
+    } else if (arg === "--mortgages-only") {
+      mortgagesOnly = true;
+    } else if (arg === "--force-mortgages") {
+      forceMortgageSync = true;
     } else if (arg === "--dry-run") {
       dryRun = true;
     }
@@ -56,6 +64,8 @@ function parseArgs(argv: string[]): {
     maxPscParts,
     startPscPart,
     uploadConcurrency,
+    mortgagesOnly,
+    forceMortgageSync,
     dryRun,
   };
 }

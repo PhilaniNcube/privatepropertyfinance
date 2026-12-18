@@ -18,7 +18,7 @@ export const DEFAULT_BRIDGING_LENDERS = [
 export const DEFAULT_LEAD_SETTINGS: LeadFinderSettings = {
   bridgingLenders: DEFAULT_BRIDGING_LENDERS,
   bridgeTermMonths: 12,
-  followUpLeadMonths: 3,
+  followUpLeadMonths: 12,
 };
 
 function clampNumber(
@@ -83,7 +83,7 @@ export function normaliseLeadSettings(input: unknown): LeadFinderSettings {
     record.followUpLeadMonths,
     DEFAULT_LEAD_SETTINGS.followUpLeadMonths,
     0,
-    Math.max(0, bridgeTermMonths - 1),
+    bridgeTermMonths,
   );
 
   return {

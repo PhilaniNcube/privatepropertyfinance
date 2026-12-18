@@ -20,11 +20,21 @@ export type PscIndexStatus = {
   available: boolean;
   hasRows: boolean;
   hasFts: boolean;
+  hasMortgageIndex: boolean;
   totalPscs: number;
   nonUkPscs: number;
   ukPscs: number;
   propertyPscs: number;
   latestRun: PscSyncRunSummary | null;
+};
+
+export type MortgageIndexStatus = {
+  available: boolean;
+  hasRows: boolean;
+  snapshotDate: string | null;
+  companiesWithOutstanding: number;
+  propertyWithOutstanding: number;
+  updatedAt: string | null;
 };
 
 type GlobalLibsqlState = {
@@ -33,6 +43,10 @@ type GlobalLibsqlState = {
   statusCache?: {
     at: number;
     value: PscIndexStatus;
+  };
+  mortgageStatusCache?: {
+    at: number;
+    value: MortgageIndexStatus;
   };
 };
 
@@ -105,6 +119,7 @@ export function closeTursoClient(overrideUrl?: string): void {
 export function invalidatePscIndexStatusCache(): void {
   const state = getGlobalState();
   state.statusCache = undefined;
+  state.mortgageStatusCache = undefined;
 }
 
 const SCHEMA_STATEMENTS = [
@@ -167,6 +182,32 @@ const SCHEMA_STATEMENTS = [
     non_uk_pscs INTEGER NOT NULL DEFAULT 0,
     uk_pscs INTEGER NOT NULL DEFAULT 0,
     property_pscs INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS ch_company_mortgages (
+    company_number TEXT PRIMARY KEY,
+    company_name TEXT,
+    company_status TEXT,
+    company_type TEXT,
+    sic_codes TEXT,
+    incorporated_on TEXT,
+    accounts_category TEXT,
+    location TEXT,
+    mort_outstanding INTEGER NOT NULL DEFAULT 0,
+    mort_charges INTEGER NOT NULL DEFAULT 0,
+    mort_part_satisfied INTEGER NOT NULL DEFAULT 0,
+    is_property_sic INTEGER NOT NULL DEFAULT 0,
+    row_hash TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS ch_mort_prop_status_out_idx ON ch_company_mortgages (is_property_sic, company_status, mort_outstanding DESC)`,
+  `CREATE INDEX IF NOT EXISTS ch_mort_status_out_idx ON ch_company_mortgages (company_status, mort_outstanding DESC)`,
+  `CREATE INDEX IF NOT EXISTS ch_mort_type_status_out_idx ON ch_company_mortgages (company_type, company_status, mort_outstanding DESC)`,
+  `CREATE INDEX IF NOT EXISTS ch_mort_inc_idx ON ch_company_mortgages (incorporated_on)`,
+  `CREATE TABLE IF NOT EXISTS ch_mortgage_sync_meta (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    snapshot_date TEXT,
+    companies_with_outstanding INTEGER NOT NULL DEFAULT 0,
+    property_with_outstanding INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL
   )`,
 ];
@@ -363,7 +404,7 @@ export async function getPscIndexStatus(options?: {
 
   try {
     const tableCheck = await client.execute(
-      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ch_psc_directory', 'ch_sync_runs', 'ch_psc_stats', 'ch_psc_fts')`,
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ch_psc_directory', 'ch_sync_runs', 'ch_psc_stats', 'ch_psc_fts', 'ch_company_mortgages')`,
     );
     const tables = new Set(tableCheck.rows.map((r) => String(r.name)));
 
@@ -372,6 +413,7 @@ export async function getPscIndexStatus(options?: {
         available: false,
         hasRows: false,
         hasFts: false,
+        hasMortgageIndex: tables.has("ch_company_mortgages"),
         totalPscs: 0,
         nonUkPscs: 0,
         ukPscs: 0,
@@ -385,6 +427,11 @@ export async function getPscIndexStatus(options?: {
     const readQueries: string[] = [
       `SELECT 1 AS has_row FROM ch_psc_directory LIMIT 1`,
     ];
+    const mortIdx = tables.has("ch_company_mortgages")
+      ? readQueries.push(
+          `SELECT 1 AS has_row FROM ch_company_mortgages LIMIT 1`,
+        ) - 1
+      : -1;
     const runsIdx = tables.has("ch_sync_runs")
       ? readQueries.push(`
           SELECT
@@ -406,6 +453,8 @@ export async function getPscIndexStatus(options?: {
 
     const results = await client.batch(readQueries, "read");
     const hasRows = (results[0]?.rows.length ?? 0) > 0;
+    const hasMortgageIndex =
+      mortIdx >= 0 && (results[mortIdx]?.rows.length ?? 0) > 0;
 
     let latestRun: PscSyncRunSummary | null = null;
     if (runsIdx >= 0) {
@@ -457,6 +506,7 @@ export async function getPscIndexStatus(options?: {
       available: true,
       hasRows,
       hasFts,
+      hasMortgageIndex,
       totalPscs,
       nonUkPscs,
       ukPscs,
@@ -473,11 +523,83 @@ export async function getPscIndexStatus(options?: {
       available: false,
       hasRows: false,
       hasFts: false,
+      hasMortgageIndex: false,
       totalPscs: 0,
       nonUkPscs: 0,
       ukPscs: 0,
       propertyPscs: 0,
       latestRun: null,
+    };
+  }
+}
+
+export async function getMortgageIndexStatus(options?: {
+  bypassCache?: boolean;
+  client?: Client;
+}): Promise<MortgageIndexStatus> {
+  const useDefaultCache = !options?.client && !options?.bypassCache;
+  const state = getGlobalState();
+  if (
+    useDefaultCache &&
+    state.mortgageStatusCache &&
+    Date.now() - state.mortgageStatusCache.at < STATUS_CACHE_TTL_MS
+  ) {
+    return state.mortgageStatusCache.value;
+  }
+
+  const client = options?.client ?? getTursoClient();
+  try {
+    const tableCheck = await client.execute(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ch_company_mortgages', 'ch_mortgage_sync_meta')`,
+    );
+    const tables = new Set(tableCheck.rows.map((r) => String(r.name)));
+    if (!tables.has("ch_company_mortgages")) {
+      return {
+        available: false,
+        hasRows: false,
+        snapshotDate: null,
+        companiesWithOutstanding: 0,
+        propertyWithOutstanding: 0,
+        updatedAt: null,
+      };
+    }
+
+    const queries: string[] = [
+      `SELECT 1 AS has_row FROM ch_company_mortgages LIMIT 1`,
+    ];
+    const metaIdx = tables.has("ch_mortgage_sync_meta")
+      ? queries.push(
+          `SELECT snapshot_date, companies_with_outstanding, property_with_outstanding, updated_at FROM ch_mortgage_sync_meta WHERE id = 1`,
+        ) - 1
+      : -1;
+
+    const results = await client.batch(queries, "read");
+    const hasRows = (results[0]?.rows.length ?? 0) > 0;
+    const metaRow = metaIdx >= 0 ? results[metaIdx]?.rows[0] : undefined;
+
+    const value: MortgageIndexStatus = {
+      available: true,
+      hasRows,
+      snapshotDate: metaRow?.snapshot_date ? String(metaRow.snapshot_date) : null,
+      companiesWithOutstanding: Number(
+        metaRow?.companies_with_outstanding ?? 0,
+      ),
+      propertyWithOutstanding: Number(metaRow?.property_with_outstanding ?? 0),
+      updatedAt: metaRow?.updated_at ? String(metaRow.updated_at) : null,
+    };
+
+    if (useDefaultCache) {
+      state.mortgageStatusCache = { at: Date.now(), value };
+    }
+    return value;
+  } catch {
+    return {
+      available: false,
+      hasRows: false,
+      snapshotDate: null,
+      companiesWithOutstanding: 0,
+      propertyWithOutstanding: 0,
+      updatedAt: null,
     };
   }
 }

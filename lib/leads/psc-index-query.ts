@@ -13,7 +13,8 @@ import {
   resolveDirectorSicCodes,
   TARGET_INDUSTRY_SIC_CODES,
 } from "./playbooks";
-import { getTursoClient, hasPscFtsIndex } from "./psc-index-db";
+import { lookupOutstandingChargesMap } from "./mortgage-index-query";
+import { getMortgageIndexStatus, getTursoClient, hasPscFtsIndex } from "./psc-index-db";
 import type {
   CompanyStatusFilter,
   DirectoryPersonCompanyMatch,
@@ -28,6 +29,7 @@ export type TursoPscSearchFilters = {
   sicCodes?: string;
   companyType?: string;
   status?: CompanyStatusFilter;
+  chargesOnly?: boolean;
   page?: number;
   pageSize?: number;
 };
@@ -52,6 +54,7 @@ function describeTursoSearch(params: {
   sicCodes?: string[];
   companyType?: string;
   status: CompanyStatusFilter;
+  chargesOnly?: boolean;
   companyNumbers?: string[] | null;
 }): string {
   const parts: string[] = [];
@@ -84,6 +87,9 @@ function describeTursoSearch(params: {
   parts.push(
     params.status === "active" ? "Active companies only" : "All statuses",
   );
+  if (params.chargesOnly) {
+    parts.push("Outstanding charges only");
+  }
   return parts.join(" · ");
 }
 
@@ -102,6 +108,7 @@ export async function searchPscDirectoryInTurso(
   const companyType = filters.companyType?.trim() ?? "";
   const status: CompanyStatusFilter =
     filters.status === "all" ? "all" : "active";
+  const chargesOnly = Boolean(filters.chargesOnly);
   const pageSize = clampIndexPageSize(filters.pageSize);
   const requestedPage =
     filters.page != null && Number.isFinite(filters.page) && filters.page >= 1
@@ -126,7 +133,18 @@ export async function searchPscDirectoryInTurso(
     );
   }
 
-  const useFts = await hasPscFtsIndex(options?.client);
+  const [useFts, mortgageStatus] = await Promise.all([
+    hasPscFtsIndex(options?.client),
+    getMortgageIndexStatus({ client: options?.client }),
+  ]);
+  const joinMortgages = chargesOnly && mortgageStatus.hasRows;
+  const colPrefix = joinMortgages ? "d." : "";
+  const extraNotices: string[] = [];
+  if (chargesOnly && !mortgageStatus.hasRows) {
+    extraNotices.push(
+      "Turso mortgage index is not populated yet — run `pnpm sync:psc -- --mortgages-only` to filter directors by outstanding charges.",
+    );
+  }
 
   const conditions: string[] = [];
   const args: InValue[] = [];
@@ -134,7 +152,7 @@ export async function searchPscDirectoryInTurso(
 
   if (explicitNumbers?.length) {
     const placeholders = explicitNumbers.map(() => "?").join(", ");
-    conditions.push(`company_number IN (${placeholders})`);
+    conditions.push(`${colPrefix}company_number IN (${placeholders})`);
     args.push(...explicitNumbers);
   } else if (q) {
     const ftsTokens = useFts ? sanitizeFtsTokens(q) : [];
@@ -147,7 +165,7 @@ export async function searchPscDirectoryInTurso(
       const qUpper = `%${q.toUpperCase()}%`;
       const norm = `%${normalizePersonName(q) || q.toLowerCase()}%`;
       conditions.push(
-        `(LOWER(COALESCE(company_name, '')) LIKE ? OR company_number LIKE ? OR name_normalized LIKE ?)`,
+        `(LOWER(COALESCE(${colPrefix}company_name, '')) LIKE ? OR ${colPrefix}company_number LIKE ? OR ${colPrefix}name_normalized LIKE ?)`,
       );
       args.push(qLower, qUpper, norm);
     }
@@ -156,16 +174,16 @@ export async function searchPscDirectoryInTurso(
   if (residency) {
     const lower = residency.toLowerCase();
     if (NON_UK_QUERY_TOKENS.has(lower)) {
-      conditions.push(`is_non_uk = 1`);
+      conditions.push(`${colPrefix}is_non_uk = 1`);
     } else if (UK_WIDE_QUERY_TOKENS.has(lower)) {
-      conditions.push(`is_non_uk = 0`);
+      conditions.push(`${colPrefix}is_non_uk = 0`);
     } else {
       const candidates = Array.from(
         new Set(RESIDENCY_ALIASES[lower] ?? [lower]),
       );
       const inPlaceholders = candidates.map(() => "?").join(", ");
       conditions.push(
-        `(country_normalized IN (${inPlaceholders}) OR nationality_normalized IN (${inPlaceholders}))`,
+        `(${colPrefix}country_normalized IN (${inPlaceholders}) OR ${colPrefix}nationality_normalized IN (${inPlaceholders}))`,
       );
       args.push(...candidates, ...candidates);
     }
@@ -175,7 +193,7 @@ export async function searchPscDirectoryInTurso(
     if (
       sicCodes.every((code) => code.startsWith("41") || code.startsWith("68"))
     ) {
-      conditions.push(`is_property_sic = 1`);
+      conditions.push(`${colPrefix}is_property_sic = 1`);
     }
 
     const sanitizedCodes = sicCodes
@@ -188,7 +206,7 @@ export async function searchPscDirectoryInTurso(
       );
     } else {
       const sicParts = sicCodes.map(
-        () => `(',' || COALESCE(sic_codes, '') || ',') LIKE ?`,
+        () => `(',' || COALESCE(${colPrefix}sic_codes, '') || ',') LIKE ?`,
       );
       conditions.push(`(${sicParts.join(" OR ")})`);
       for (const code of sicCodes) {
@@ -199,32 +217,46 @@ export async function searchPscDirectoryInTurso(
 
   if (ftsClauses.length > 0) {
     conditions.push(
-      `rowid IN (SELECT rowid FROM ch_psc_fts WHERE ch_psc_fts MATCH ?)`,
+      `${colPrefix}rowid IN (SELECT rowid FROM ch_psc_fts WHERE ch_psc_fts MATCH ?)`,
     );
     args.push(ftsClauses.join(" AND "));
   }
 
   if (companyType) {
-    conditions.push(`company_type = ?`);
+    conditions.push(`${colPrefix}company_type = ?`);
     args.push(companyType);
   }
 
   if (status === "active") {
-    conditions.push(`company_status IN ('active', 'registered')`);
+    conditions.push(`${colPrefix}company_status IN ('active', 'registered')`);
   }
 
+  const fromSql = joinMortgages
+    ? `ch_psc_directory d INNER JOIN ch_company_mortgages m ON m.company_number = d.company_number AND m.mort_outstanding > 0`
+    : `ch_psc_directory`;
   const whereSql = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const requestedStartIndex = (requestedPage - 1) * pageSize;
 
-  const countSql = `SELECT COUNT(*) AS total FROM (SELECT 1 FROM ch_psc_directory ${whereSql} LIMIT ${COUNT_CAP + 1})`;
-  const rowsSql = `SELECT
-      id, company_number, company_name, company_status, company_type, sic_codes,
-      name, kind, country_of_residence, nationality, is_non_uk,
-      dob_month, dob_year, natures_of_control, identification_summary, notified_on
-    FROM ch_psc_directory
-    ${whereSql}
-    ORDER BY notified_on DESC
-    LIMIT ? OFFSET ?`;
+  const countSql = `SELECT COUNT(*) AS total FROM (SELECT 1 FROM ${fromSql} ${whereSql} LIMIT ${COUNT_CAP + 1})`;
+  const rowsSql = joinMortgages
+    ? `SELECT
+        d.id, d.company_number, d.company_name, d.company_status, d.company_type, d.sic_codes,
+        d.name, d.kind, d.country_of_residence, d.nationality, d.is_non_uk,
+        d.dob_month, d.dob_year, d.natures_of_control, d.identification_summary, d.notified_on,
+        m.mort_outstanding AS mort_outstanding
+      FROM ${fromSql}
+      ${whereSql}
+      ORDER BY m.mort_outstanding DESC, d.notified_on DESC
+      LIMIT ? OFFSET ?`
+    : `SELECT
+        id, company_number, company_name, company_status, company_type, sic_codes,
+        name, kind, country_of_residence, nationality, is_non_uk,
+        dob_month, dob_year, natures_of_control, identification_summary, notified_on,
+        NULL AS mort_outstanding
+      FROM ${fromSql}
+      ${whereSql}
+      ORDER BY notified_on DESC
+      LIMIT ? OFFSET ?`;
 
   try {
     const [countRes, initialRowsRes] = await client.batch(
@@ -250,6 +282,14 @@ export async function searchPscDirectoryInTurso(
             args: [...args, pagination.pageSize, pagination.startIndex],
           });
 
+    const chargesMap =
+      !joinMortgages && mortgageStatus.hasRows && rowsRes.rows.length > 0
+        ? await lookupOutstandingChargesMap(
+            rowsRes.rows.map((r) => String(r.company_number)),
+            { client },
+          )
+        : new Map<string, number>();
+
     const people: DirectoryPersonRow[] = rowsRes.rows.map((row) => {
       const companyNumber = String(row.company_number);
       const companyName = row.company_name
@@ -267,6 +307,9 @@ export async function searchPscDirectoryInTurso(
       const notifiedOn = row.notified_on ? String(row.notified_on) : null;
       const dobYear = row.dob_year != null ? Number(row.dob_year) : null;
       const dobMonth = row.dob_month != null ? Number(row.dob_month) : null;
+      const outstandingChargesCount = joinMortgages
+        ? Number(row.mort_outstanding ?? 0)
+        : (chargesMap.get(companyNumber.toUpperCase()) ?? null);
 
       const companyMatch: DirectoryPersonCompanyMatch = {
         companyNumber,
@@ -282,6 +325,7 @@ export async function searchPscDirectoryInTurso(
         notifiedOn,
         ceasedOn: null,
         active: true,
+        outstandingChargesCount,
       };
 
       return {
@@ -313,6 +357,7 @@ export async function searchPscDirectoryInTurso(
         companies: [companyMatch],
         primaryCompanyNumber: companyNumber,
         primaryCompanyName: companyName,
+        outstandingChargesCount,
         isDemo: false,
       };
     });
@@ -320,6 +365,7 @@ export async function searchPscDirectoryInTurso(
     const rate = getRateLimitStatus();
     const notices = [
       ...sicNotices,
+      ...extraNotices,
       "Queried local Turso PSC Directory (0 live API calls). Click any individual to fetch live appointed companies & registered charges from Companies House.",
     ];
 
@@ -334,6 +380,7 @@ export async function searchPscDirectoryInTurso(
         sicCodes,
         companyType,
         status,
+        chargesOnly: joinMortgages,
         companyNumbers: explicitNumbers,
       }),
       items: [],

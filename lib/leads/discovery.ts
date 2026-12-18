@@ -12,6 +12,7 @@ import {
 import type {
   AdvancedSearchCompanyItem,
   AdvancedSearchParams,
+  ChargesResponse,
   CompaniesHouseAddress,
   OfficerItem,
   PscItem,
@@ -29,25 +30,30 @@ import {
   normaliseOfficeKey,
   todayIso,
 } from "./format";
+import { queryMortgageIndexCompanies } from "./mortgage-index-query";
 import {
   COMPANY_TYPE_OPTIONS,
   getPlaybook,
   isPlaybookId,
+  parseChargesFilter,
   parseLimit,
   parsePage,
   parseSicCodes,
   PLAYBOOKS,
   type LeadDiscoveryFilters,
 } from "./playbooks";
+import { getMortgageIndexStatus } from "./psc-index-db";
 import {
   buildExitWindowSummary,
   buildOutreachBrief,
   enrichCharges,
   scoreLead,
   selectPrimaryCharge,
+  selectRefinanceCharge,
   toRawChargeInput,
 } from "./scoring";
 import type {
+  ChargesFilter,
   DiscoveryError,
   DiscoveryQuerySummary,
   DiscoveryResult,
@@ -63,6 +69,7 @@ import type {
 } from "./types";
 
 const ADVANCED_SEARCH_MAX_RESULTS = 5000;
+const CHARGE_PRECHECK_RATE_BUFFER = 15;
 
 const FINANCE_LINES: FinanceLine[] = [
   "commercial-mortgages",
@@ -264,6 +271,7 @@ async function qualifyLiveCompany(
   item: AdvancedSearchCompanyItem,
   settings: LeadFinderSettings,
   now: Date,
+  prefetchedCharges?: ChargesResponse | null,
 ): Promise<QualifiedCompany | null> {
   const companyNumber = item.company_number?.trim();
   if (!companyNumber) return null;
@@ -281,7 +289,9 @@ async function qualifyLiveCompany(
       settle(getCompanyProfile(companyNumber)),
       settle(getCompanyOfficers(companyNumber)),
       settle(getCompanyPSCs(companyNumber)),
-      settle(getCompanyCharges(companyNumber)),
+      prefetchedCharges !== undefined
+        ? Promise.resolve(prefetchedCharges)
+        : settle(getCompanyCharges(companyNumber)),
     ]);
 
   const officerItems = officersResponse?.items ?? [];
@@ -340,7 +350,9 @@ async function qualifyLiveCompany(
   const rawCharges = (chargesResponse?.items ?? []).map(toRawChargeInput);
   const charges = enrichCharges(rawCharges, settings, now);
   const watchlistCharge = selectPrimaryCharge(charges);
-  const estimatedExitWindow = buildExitWindowSummary(watchlistCharge);
+  const estimatedExitWindow = buildExitWindowSummary(
+    watchlistCharge ?? selectRefinanceCharge(charges),
+  );
   const activeChargeCount = charges.filter((charge) => charge.isActive).length;
 
   const maxAppointments = officers.reduce(
@@ -704,9 +716,13 @@ export async function discoverLeads(
   const financeLine = resolveFinanceLine(playbookId, rawFilters.financeLine);
   const limit = safeLimit(rawFilters.limit);
   const requestedPage = safePage(rawFilters.page);
+  const chargesFilter: ChargesFilter = parseChargesFilter(
+    rawFilters.chargesFilter,
+  );
   const filters: LeadDiscoveryFilters = {
     ...rawFilters,
     playbook: playbookId,
+    chargesFilter,
     limit,
     page: requestedPage,
   };
@@ -724,7 +740,41 @@ export async function discoverLeads(
   }
 
   if (mode === "demo") {
-    const selection = selectDemoRecords(playbookId, filters, limit, requestedPage);
+    const matchesChargeFilter = (company: QualifiedCompany): boolean => {
+      if (chargesFilter === "outstanding") return company.activeChargeCount > 0;
+      if (chargesFilter === "completing-12m") {
+        return company.charges.some((c) => c.isCompletingWithin12Months);
+      }
+      return true;
+    };
+
+    const selection =
+      chargesFilter === "all"
+        ? selectDemoRecords(playbookId, filters, limit, requestedPage)
+        : (() => {
+            const allRecords = selectDemoRecords(playbookId, filters, 100, 1);
+            const filteredRecords = allRecords.records.filter((record) =>
+              matchesChargeFilter(qualifyDemoRecord(record, settings, now)),
+            );
+            const pagination = buildPaginationMeta({
+              requestedPage,
+              pageSize: limit,
+              totalResults: filteredRecords.length,
+            });
+            return {
+              records: filteredRecords.slice(
+                pagination.startIndex,
+                pagination.startIndex + limit,
+              ),
+              totalResults: filteredRecords.length,
+              pagination,
+              queries: allRecords.queries.map((q) => ({
+                ...q,
+                totalResults: filteredRecords.length,
+              })),
+            };
+          })();
+
     const qualified = selection.records.map((record) =>
       qualifyDemoRecord(record, settings, now),
     );
@@ -759,10 +809,196 @@ export async function discoverLeads(
     };
   }
 
-  let plan = buildSearchPlan(playbookId, filters, limit, requestedPage);
   const rateBefore = getRateLimitStatus();
 
   try {
+    if (chargesFilter !== "all") {
+      const mortgageStatus = await getMortgageIndexStatus();
+      const batchSize =
+        chargesFilter === "completing-12m" ? Math.min(18, limit * 3) : limit;
+      const startIndex = (requestedPage - 1) * limit;
+
+      let candidateItems: AdvancedSearchCompanyItem[] = [];
+      let totalResults = 0;
+      let pagination: PaginationMeta;
+      let queries: DiscoveryQuerySummary[];
+      let notice: string | undefined;
+
+      if (mortgageStatus.hasRows) {
+        const mortRes = await queryMortgageIndexCompanies({
+          query: filters.query,
+          sicCodes: filters.sicCodes,
+          companyType: filters.companyType,
+          location: filters.location,
+          incorporatedFrom: filters.incorporatedFrom,
+          incorporatedTo: filters.incorporatedTo,
+          startIndex,
+          limit: batchSize,
+        });
+        totalResults = mortRes.total;
+        pagination = buildPaginationMeta({
+          requestedPage,
+          pageSize: limit,
+          totalResults,
+          maxReachable: 10_000,
+        });
+        if (requestedPage > pagination.totalPages && totalResults > 0) {
+          const retry = await queryMortgageIndexCompanies({
+            query: filters.query,
+            sicCodes: filters.sicCodes,
+            companyType: filters.companyType,
+            location: filters.location,
+            incorporatedFrom: filters.incorporatedFrom,
+            incorporatedTo: filters.incorporatedTo,
+            startIndex: pagination.startIndex,
+            limit: batchSize,
+          });
+          candidateItems = retry.items;
+        } else {
+          candidateItems = mortRes.items;
+        }
+        queries = [
+          {
+            label:
+              chargesFilter === "completing-12m"
+                ? "Turso Mortgage Index (outstanding → ≤12m filter)"
+                : "Turso Mortgage Index (outstanding charges)",
+            description: `Active companies with outstanding charges${filters.sicCodes ? ` · SIC ${filters.sicCodes}` : ""}${filters.location ? ` · Location “${filters.location}”` : ""}`,
+            totalResults,
+          },
+        ];
+      } else {
+        const fallbackBatchSize = Math.min(18, limit * 3);
+        let plan = buildSearchPlan(
+          playbookId,
+          filters,
+          fallbackBatchSize,
+          1,
+        ).map((planned) => ({
+          ...planned,
+          params: {
+            ...planned.params,
+            start_index: startIndex,
+            size: Math.max(2, Math.ceil(fallbackBatchSize / (playbookId === "foreign-national-btl" && !filters.companyType ? 2 : 1))),
+          },
+        }));
+        let searchResults = await executeSearchPlan(plan);
+        totalResults = searchResults.reduce((sum, r) => sum + r.total, 0);
+        const streamPages = searchResults.map((result) => {
+          const reachable = Math.min(result.total, ADVANCED_SEARCH_MAX_RESULTS);
+          return reachable > 0 ? Math.ceil(reachable / limit) : 0;
+        });
+        const totalPages = Math.max(1, ...streamPages);
+        const effectivePage = Math.min(requestedPage, totalPages);
+        if (requestedPage > totalPages && totalResults > 0) {
+          const retryStart = (effectivePage - 1) * limit;
+          plan = plan.map((planned) => ({
+            ...planned,
+            params: { ...planned.params, start_index: retryStart },
+          }));
+          searchResults = await executeSearchPlan(plan);
+          totalResults = searchResults.reduce((sum, r) => sum + r.total, 0);
+        }
+        pagination = buildPaginationMeta({
+          requestedPage: effectivePage,
+          pageSize: limit,
+          totalResults,
+          maxReachable: ADVANCED_SEARCH_MAX_RESULTS,
+        });
+        candidateItems = dedupeItems(searchResults.flatMap((r) => r.items));
+        queries = searchResults.map(({ plan: planned, total }) => ({
+          label: planned.label,
+          description: planned.description,
+          totalResults: total,
+        }));
+        notice =
+          "Tip: run `pnpm sync:psc -- --mortgages-only` to populate the Turso mortgage index for instant outstanding-charges pre-filtering (0 wasted API calls).";
+      }
+
+      const selectedWithCharges: Array<{
+        item: AdvancedSearchCompanyItem;
+        prefetchedCharges?: ChargesResponse | null;
+      }> = [];
+
+      if (mortgageStatus.hasRows && chargesFilter === "outstanding") {
+        for (const item of candidateItems.slice(0, limit)) {
+          selectedWithCharges.push({ item });
+        }
+      } else {
+        for (const item of candidateItems) {
+          if (selectedWithCharges.length >= limit) break;
+          if (getRateLimitStatus().remaining <= CHARGE_PRECHECK_RATE_BUFFER) {
+            notice = `${notice ? `${notice} ` : ""}Stopped charge pre-checking early to protect your 5-minute API rate budget.`;
+            break;
+          }
+          const companyNumber = item.company_number?.trim();
+          if (!companyNumber) continue;
+          let chargesRes: ChargesResponse | null = null;
+          try {
+            chargesRes = await getCompanyCharges(companyNumber);
+          } catch {
+            continue;
+          }
+          const enriched = enrichCharges(
+            (chargesRes?.items ?? []).map(toRawChargeInput),
+            settings,
+            now,
+          );
+          const matches =
+            chargesFilter === "outstanding"
+              ? enriched.some((charge) => charge.isActive)
+              : enriched.some(
+                  (charge) =>
+                    charge.isActive && charge.isCompletingWithin12Months,
+                );
+          if (matches) {
+            selectedWithCharges.push({ item, prefetchedCharges: chargesRes });
+          }
+        }
+      }
+
+      const qualified: QualifiedCompany[] = [];
+      for (const entry of selectedWithCharges) {
+        const company = await qualifyLiveCompany(
+          entry.item,
+          settings,
+          now,
+          entry.prefetchedCharges,
+        );
+        if (company) qualified.push(company);
+      }
+
+      const candidates = finaliseCandidates(
+        qualified,
+        financeLine,
+        playbookId,
+        settings,
+        now,
+      );
+      const rateAfter = getRateLimitStatus();
+      return {
+        ok: true,
+        mode: "live",
+        financeLine,
+        playbook: playbookId,
+        playbookName,
+        candidates,
+        totalResults,
+        pagination,
+        queries,
+        requestsUsed: Math.max(0, rateAfter.used - rateBefore.used),
+        rateLimit: {
+          limit: rateAfter.limit,
+          windowSeconds: rateAfter.windowSeconds,
+          used: rateAfter.used,
+          remaining: rateAfter.remaining,
+        },
+        fetchedAt: now.toISOString(),
+        ...(notice ? { notice } : {}),
+      };
+    }
+
+    let plan = buildSearchPlan(playbookId, filters, limit, requestedPage);
     let searchResults = await executeSearchPlan(plan);
 
     const streamPages = searchResults.map((result) => {
@@ -901,4 +1137,4 @@ export function listPlaybookIds(): PlaybookId[] {
   return [...PLAYBOOKS.map((playbook) => playbook.id), "custom"];
 }
 
-export { parseLimit, parsePage, todayIso };
+export { parseChargesFilter, parseLimit, parsePage, todayIso };

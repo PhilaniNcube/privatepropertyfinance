@@ -98,6 +98,7 @@ export async function DirectorsResultsSection({
   rawPageSize,
   scanOffset,
   source,
+  chargesOnly = false,
   runRequested,
   liveConfigured,
 }: {
@@ -113,6 +114,7 @@ export async function DirectorsResultsSection({
   rawPageSize: string;
   scanOffset: number;
   source: DirectorsDataSource;
+  chargesOnly?: boolean;
   runRequested: boolean;
   liveConfigured: boolean;
 }) {
@@ -153,6 +155,7 @@ export async function DirectorsResultsSection({
           sicCodes,
           companyType,
           status,
+          chargesOnly,
           page,
           pageSize,
         })
@@ -239,6 +242,7 @@ export async function DirectorsResultsSection({
         status,
         peopleStatus,
         peopleView,
+        chargesOnly: chargesOnly ? "1" : undefined,
         pageSize: String(pageSize),
         run: runRequested ? "1" : undefined,
       };

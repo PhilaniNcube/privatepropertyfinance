@@ -172,22 +172,83 @@ export function enrichCharges(
       let exitWindowDate: string | null = null;
       let isInExitWindow = false;
       let isExitWindowUpcoming = false;
+      let refinanceTermMonths: number | null = null;
+      let refinanceWindowType: ChargeSummary["refinanceWindowType"] = null;
+      let monthsUntilMaturity: number | null = null;
+      let isCompletingWithin12Months = false;
 
       if (charge.createdOn) {
-        estimatedMaturityDate = addMonthsIso(
-          charge.createdOn,
-          settings.bridgeTermMonths,
-        );
-        exitWindowDate = addMonthsIso(charge.createdOn, windowStartMonths);
-        const afterWindowStart = today >= exitWindowDate;
-        const beforeMaturity = today <= estimatedMaturityDate;
-        isInExitWindow = isActive && afterWindowStart && beforeMaturity;
-        const daysUntilWindow = daysBetweenIso(today, exitWindowDate);
-        isExitWindowUpcoming =
-          isActive &&
-          !isInExitWindow &&
-          today < exitWindowDate &&
-          daysUntilWindow <= 180;
+        if (lenderMatch) {
+          refinanceTermMonths = settings.bridgeTermMonths;
+          refinanceWindowType = "bridge";
+          estimatedMaturityDate = addMonthsIso(
+            charge.createdOn,
+            settings.bridgeTermMonths,
+          );
+          exitWindowDate = addMonthsIso(charge.createdOn, windowStartMonths);
+          monthsUntilMaturity = Math.round(
+            daysBetweenIso(today, estimatedMaturityDate) / 30.4375,
+          );
+          isCompletingWithin12Months =
+            isActive && monthsUntilMaturity >= -3 && monthsUntilMaturity <= 12;
+          const afterWindowStart = today >= exitWindowDate;
+          const beforeMaturity = today <= estimatedMaturityDate;
+          isInExitWindow =
+            isActive &&
+            ((afterWindowStart && beforeMaturity) ||
+              isCompletingWithin12Months);
+          const daysUntilWindow = daysBetweenIso(today, exitWindowDate);
+          isExitWindowUpcoming =
+            isActive &&
+            !isInExitWindow &&
+            today < exitWindowDate &&
+            daysUntilWindow <= 180;
+        } else if (isActive && monthsOld != null) {
+          if (monthsOld >= 12 && monthsOld <= 27) {
+            refinanceTermMonths = 24;
+            refinanceWindowType = "term-2y";
+          } else if (monthsOld > 27 && monthsOld <= 39) {
+            refinanceTermMonths = 36;
+            refinanceWindowType = "term-3y";
+          } else if (monthsOld >= 48 && monthsOld <= 63) {
+            refinanceTermMonths = 60;
+            refinanceWindowType = "term-5y";
+          } else if (monthsOld < 12) {
+            refinanceTermMonths = 24;
+            refinanceWindowType = "term-2y";
+            estimatedMaturityDate = addMonthsIso(charge.createdOn, 24);
+            exitWindowDate = addMonthsIso(estimatedMaturityDate, -12);
+            monthsUntilMaturity = Math.round(
+              daysBetweenIso(today, estimatedMaturityDate) / 30.4375,
+            );
+            isCompletingWithin12Months = false;
+            isExitWindowUpcoming = monthsOld >= 6;
+          } else if (monthsOld > 39 && monthsOld < 48) {
+            refinanceTermMonths = 60;
+            refinanceWindowType = "term-5y";
+            estimatedMaturityDate = addMonthsIso(charge.createdOn, 60);
+            exitWindowDate = addMonthsIso(estimatedMaturityDate, -12);
+            monthsUntilMaturity = Math.round(
+              daysBetweenIso(today, estimatedMaturityDate) / 30.4375,
+            );
+            isCompletingWithin12Months = false;
+            isExitWindowUpcoming = true;
+          }
+
+          if (refinanceTermMonths != null && !estimatedMaturityDate) {
+            estimatedMaturityDate = addMonthsIso(
+              charge.createdOn,
+              refinanceTermMonths,
+            );
+            exitWindowDate = addMonthsIso(estimatedMaturityDate, -12);
+            monthsUntilMaturity = Math.round(
+              daysBetweenIso(today, estimatedMaturityDate) / 30.4375,
+            );
+            isCompletingWithin12Months =
+              monthsUntilMaturity >= -3 && monthsUntilMaturity <= 12;
+            isInExitWindow = isCompletingWithin12Months;
+          }
+        }
       }
 
       return {
@@ -212,6 +273,10 @@ export function enrichCharges(
         isActive,
         isInExitWindow,
         isExitWindowUpcoming,
+        refinanceTermMonths,
+        refinanceWindowType,
+        monthsUntilMaturity,
+        isCompletingWithin12Months,
       };
     })
     .sort((left, right) => {
@@ -245,13 +310,47 @@ export function selectPrimaryCharge(
   })[0];
 }
 
+export function formatRefinanceTermLabel(
+  charge: Pick<ChargeSummary, "refinanceWindowType" | "refinanceTermMonths">,
+): string | undefined {
+  if (charge.refinanceWindowType === "bridge") {
+    return `${charge.refinanceTermMonths ?? 12}m bridge`;
+  }
+  if (charge.refinanceWindowType === "term-2y") return "2yr term";
+  if (charge.refinanceWindowType === "term-3y") return "3yr term";
+  if (charge.refinanceWindowType === "term-5y") return "5yr term";
+  return undefined;
+}
+
+export function selectRefinanceCharge(
+  charges: ChargeSummary[],
+): ChargeSummary | null {
+  const completing = charges.filter(
+    (charge) => charge.isActive && charge.isCompletingWithin12Months === true,
+  );
+  if (completing.length === 0) return null;
+
+  return [...completing].sort((left, right) => {
+    const watchDiff =
+      (left.isWatchlistMatch ? 0 : 1) - (right.isWatchlistMatch ? 0 : 1);
+    if (watchDiff !== 0) return watchDiff;
+
+    const leftMonths = left.monthsUntilMaturity ?? 99;
+    const rightMonths = right.monthsUntilMaturity ?? 99;
+    const leftUpcoming = leftMonths >= 0;
+    const rightUpcoming = rightMonths >= 0;
+    if (leftUpcoming !== rightUpcoming) return leftUpcoming ? -1 : 1;
+    if (leftUpcoming) return leftMonths - rightMonths;
+    return rightMonths - leftMonths;
+  })[0];
+}
+
 export function buildExitWindowSummary(
   charge: ChargeSummary | null,
 ): ExitWindowSummary | null {
   if (
     !charge ||
-    !charge.isWatchlistMatch ||
-    !charge.lenderMatch ||
+    !charge.isActive ||
     !charge.createdOn ||
     !charge.exitWindowDate ||
     !charge.estimatedMaturityDate
@@ -259,12 +358,17 @@ export function buildExitWindowSummary(
     return null;
   }
   return {
-    lenderName: charge.lenderMatch,
+    lenderName:
+      charge.lenderMatch ?? charge.personsEntitled[0] ?? "Existing lender",
     createdOn: charge.createdOn,
     exitWindowDate: charge.exitWindowDate,
     estimatedMaturityDate: charge.estimatedMaturityDate,
     chargeCode: charge.chargeCode,
-    inWindow: charge.isInExitWindow,
+    inWindow: Boolean(
+      charge.isInExitWindow || charge.isCompletingWithin12Months,
+    ),
+    termLabel: formatRefinanceTermLabel(charge),
+    monthsUntilMaturity: charge.monthsUntilMaturity ?? null,
   };
 }
 
@@ -368,11 +472,19 @@ function buildSignals(
 
   if (company.estimatedExitWindow) {
     const exit = company.estimatedExitWindow;
-    if (exit.inWindow) {
+    const termSuffix = exit.termLabel ? ` (${exit.termLabel})` : "";
+    if (!company.watchlistCharge && exit.inWindow) {
+      signals.push({
+        key: "exit-window",
+        label: "Refinance window (≤12m)",
+        detail: `${exit.lenderName}${termSuffix} · est. maturity ${formatDateUk(exit.estimatedMaturityDate)}`,
+        tone: "positive",
+      });
+    } else if (exit.inWindow) {
       signals.push({
         key: "exit-window",
         label: "Bridge exit window open",
-        detail: `${exit.lenderName} · est. maturity ${formatDateUk(exit.estimatedMaturityDate)}`,
+        detail: `${exit.lenderName}${termSuffix} · est. maturity ${formatDateUk(exit.estimatedMaturityDate)}`,
         tone: "positive",
       });
     } else if (company.watchlistCharge?.isExitWindowUpcoming) {
@@ -380,20 +492,24 @@ function buildSignals(
       signals.push({
         key: "exit-window",
         label: "Exit window approaching",
-        detail: `${exit.lenderName} · opens in ${daysUntil} days · est. maturity ${formatDateUk(exit.estimatedMaturityDate)}`,
+        detail: `${exit.lenderName}${termSuffix} · opens in ${daysUntil} days · est. maturity ${formatDateUk(exit.estimatedMaturityDate)}`,
         tone: "positive",
       });
     } else {
       signals.push({
         key: "exit-window",
         label: "Short-term charge tracked",
-        detail: `${exit.lenderName} · est. maturity ${formatDateUk(exit.estimatedMaturityDate)}`,
+        detail: `${exit.lenderName}${termSuffix} · est. maturity ${formatDateUk(exit.estimatedMaturityDate)}`,
         tone: "info",
       });
     }
   }
 
-  if (company.activeChargeCount > 0 && !company.watchlistCharge) {
+  if (
+    company.activeChargeCount > 0 &&
+    !company.watchlistCharge &&
+    !company.estimatedExitWindow?.inWindow
+  ) {
     const lenderNames = Array.from(
       new Set(
         company.charges
@@ -499,6 +615,7 @@ export function scoreLead(
   const activePscCount = company.pscs.filter((psc) => !psc.ceasedOn).length;
   const decisionMakerCount = activeOfficerCount + activePscCount;
   const coveragePoints = decisionMakerCount >= 2 ? 6 : 0;
+  const refinanceCharge = selectRefinanceCharge(company.charges);
 
   const add = (input: ScoreItemInput) => {
     if (input.points === 0) return;
@@ -578,6 +695,23 @@ export function scoreLead(
         });
       }
     }
+
+    if (refinanceCharge) {
+      const term = formatRefinanceTermLabel(refinanceCharge);
+      add({
+        key: "refinance-window",
+        label: "Existing charge completing within 12 months",
+        points: 12,
+        reason: `${refinanceCharge.lenderMatch ?? refinanceCharge.personsEntitled[0] ?? "Existing lender"}${term ? ` (${term})` : ""} — est. maturity ${formatDateUk(refinanceCharge.estimatedMaturityDate)}.`,
+      });
+    } else if (company.activeChargeCount > 0) {
+      add({
+        key: "existing-debt",
+        label: "Existing active charge",
+        points: 5,
+        reason: `${company.activeChargeCount} active charge${company.activeChargeCount === 1 ? "" : "s"} on the register.`,
+      });
+    }
   }
 
   if (financeLine === "foreign-national-buy-to-let-mortgages") {
@@ -621,6 +755,23 @@ export function scoreLead(
         });
       }
     }
+
+    if (refinanceCharge) {
+      const term = formatRefinanceTermLabel(refinanceCharge);
+      add({
+        key: "refinance-window",
+        label: "Existing charge completing within 12 months",
+        points: 14,
+        reason: `${refinanceCharge.lenderMatch ?? refinanceCharge.personsEntitled[0] ?? "Existing lender"}${term ? ` (${term})` : ""} — est. maturity ${formatDateUk(refinanceCharge.estimatedMaturityDate)}.`,
+      });
+    } else if (company.activeChargeCount > 0) {
+      add({
+        key: "existing-debt",
+        label: "Existing charge to refinance",
+        points: 6,
+        reason: `${company.activeChargeCount} active charge${company.activeChargeCount === 1 ? "" : "s"} on the register.`,
+      });
+    }
   }
 
   if (financeLine === "bridging-loans") {
@@ -636,7 +787,7 @@ export function scoreLead(
       add({
         key: "active-charge",
         label: "Active charge registered",
-        points: 10,
+        points: company.activeChargeCount >= 2 ? 14 : 10,
         reason: `${company.activeChargeCount} active charge${company.activeChargeCount === 1 ? "" : "s"} on the register.`,
       });
     }
@@ -683,6 +834,14 @@ export function scoreLead(
           reason: `Charge is ${charge.monthsOld} months old — term may have expired or been extended; worth a refinance conversation.`,
         });
       }
+    } else if (refinanceCharge) {
+      const term = formatRefinanceTermLabel(refinanceCharge);
+      add({
+        key: "refinance-window",
+        label: "Charge completing within 12 months",
+        points: 14,
+        reason: `${refinanceCharge.personsEntitled[0] ?? "Existing lender"}${term ? ` (${term})` : ""} — est. maturity ${formatDateUk(refinanceCharge.estimatedMaturityDate)}.`,
+      });
     }
   }
 
@@ -749,8 +908,17 @@ export function scoreLead(
       add({
         key: "existing-debt",
         label: "Existing security / debt to refinance",
-        points: 10,
+        points: company.activeChargeCount >= 2 ? 16 : 12,
         reason: `${company.activeChargeCount} active charge${company.activeChargeCount === 1 ? "" : "s"} on the register.`,
+      });
+    }
+    if (refinanceCharge) {
+      const term = formatRefinanceTermLabel(refinanceCharge);
+      add({
+        key: "refinance-window",
+        label: "Refinance window (≤12 months)",
+        points: 15,
+        reason: `${refinanceCharge.lenderMatch ?? refinanceCharge.personsEntitled[0] ?? "Existing lender"}${term ? ` (${term})` : ""} — est. maturity ${formatDateUk(refinanceCharge.estimatedMaturityDate)}.`,
       });
     }
   }
@@ -839,11 +1007,13 @@ export function buildOutreachBrief(
   if (company.charges.length) {
     company.charges.slice(0, 4).forEach((charge) => {
       const lenders = charge.personsEntitled.join(", ") || "Lender unknown";
+      const termLabel = formatRefinanceTermLabel(charge);
       const maturity = charge.estimatedMaturityDate
-        ? `, est. maturity ${formatDateUk(charge.estimatedMaturityDate)}`
+        ? `, est. ${termLabel ? `${termLabel} ` : ""}maturity ${formatDateUk(charge.estimatedMaturityDate)}`
         : "";
+      const completing = charge.isCompletingWithin12Months ? " [≤12m]" : "";
       lines.push(
-        `- ${lenders} — ${charge.status}${charge.createdOn ? `, created ${formatDateUk(charge.createdOn)}` : ""}${maturity}${charge.isWatchlistMatch ? " [watchlist match]" : ""}`,
+        `- ${lenders} — ${charge.status}${charge.createdOn ? `, created ${formatDateUk(charge.createdOn)}` : ""}${maturity}${charge.isWatchlistMatch ? " [watchlist match]" : ""}${completing}`,
       );
     });
   } else {
@@ -852,15 +1022,11 @@ export function buildOutreachBrief(
 
   lines.push("");
   lines.push("Suggested opening:");
-  const activeWatchlist = company.charges.find(
-    (charge) => charge.isActive && charge.isWatchlistMatch,
-  );
-  if (
-    company.financeLine === "bridging-loans" &&
-    activeWatchlist?.estimatedMaturityDate
-  ) {
+  if (company.estimatedExitWindow?.inWindow) {
+    const exit = company.estimatedExitWindow;
+    const termPart = exit.termLabel ? ` (${exit.termLabel})` : "";
     lines.push(
-      `Ask how they plan to exit the ${activeWatchlist.lenderMatch ?? "existing"} facility before the estimated ${formatDateUk(activeWatchlist.estimatedMaturityDate)} maturity — sale, refinance or development exit.`,
+      `Ask whether they have reviewed refinance options for the ${exit.lenderName}${termPart} facility ahead of its estimated ${formatDateUk(exit.estimatedMaturityDate)} completion — we may be able to secure a cheaper rate or smoother exit.`,
     );
   } else if (
     company.financeLine === "foreign-national-buy-to-let-mortgages" &&

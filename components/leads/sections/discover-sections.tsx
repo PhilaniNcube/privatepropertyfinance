@@ -102,6 +102,12 @@ export async function DiscoverResultsSection({
       defaults.incorporatedTo,
     ),
     financeLine: playbookId === "custom" ? result.financeLine : undefined,
+    chargesFilter:
+      filters.chargesFilter && filters.chargesFilter !== "all"
+        ? filters.chargesFilter
+        : defaults.chargesFilter && defaults.chargesFilter !== "all"
+          ? "all"
+          : undefined,
     limit: String(filters.limit ?? defaults.limit ?? 5),
   };
 

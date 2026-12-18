@@ -274,7 +274,16 @@ export function LeadDiscoveryCard({
                             Watchlist: {charge.lenderMatch}
                           </Pill>
                         ) : null}
-                        {charge.isInExitWindow ? (
+                        {charge.isCompletingWithin12Months ? (
+                          <Pill tone="warning">
+                            {charge.isWatchlistMatch
+                              ? "Bridge exit ≤12m"
+                              : `Refinance window (≤12m)${charge.refinanceWindowType === "term-2y" ? " · est. 2yr" : charge.refinanceWindowType === "term-3y" ? " · est. 3yr" : charge.refinanceWindowType === "term-5y" ? " · est. 5yr" : ""}`}
+                            {charge.estimatedMaturityDate
+                              ? ` · maturity ${formatDateUk(charge.estimatedMaturityDate)}`
+                              : ""}
+                          </Pill>
+                        ) : charge.isInExitWindow ? (
                           <Pill tone="warning">
                             Exit window open · est. maturity{" "}
                             {formatDateUk(charge.estimatedMaturityDate)}

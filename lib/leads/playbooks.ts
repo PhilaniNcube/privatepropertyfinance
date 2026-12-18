@@ -1,5 +1,5 @@
 import { daysAgoIso, addMonthsIso, todayIso } from "./format";
-import type { FinanceLine, PlaybookId } from "./types";
+import type { ChargesFilter, FinanceLine, PlaybookId } from "./types";
 
 export type LeadDiscoveryFilters = {
   playbook: PlaybookId;
@@ -10,6 +10,7 @@ export type LeadDiscoveryFilters = {
   location?: string;
   incorporatedFrom?: string;
   incorporatedTo?: string;
+  chargesFilter?: ChargesFilter;
   limit?: number;
   page?: number;
 };
@@ -33,6 +34,7 @@ export type PlaybookDefinition = {
     location?: string;
     incorporatedFrom?: string;
     incorporatedTo?: string;
+    chargesFilter?: ChargesFilter;
     limit: number;
     lookbackDays?: number;
     establishedMonths?: number;
@@ -241,6 +243,7 @@ export const PLAYBOOKS: PlaybookDefinition[] = [
     defaultFilters: {
       sicCodes: "68100,68209,41100,41202",
       companyType: "",
+      chargesFilter: "outstanding",
       limit: 5,
     },
   },
@@ -338,6 +341,7 @@ export function playbookDefaultFilters(
       query: "",
       incorporatedFrom: "",
       incorporatedTo: "",
+      chargesFilter: "all",
       limit: 5,
     };
   }
@@ -362,6 +366,7 @@ export function playbookDefaultFilters(
     location: defaults.location ?? "",
     incorporatedFrom,
     incorporatedTo,
+    chargesFilter: defaults.chargesFilter ?? "all",
     limit: defaults.limit,
   };
 }
@@ -393,4 +398,9 @@ export function parsePage(value?: string | null): number {
   const numeric = Number(value);
   if (!Number.isFinite(numeric) || numeric < 1) return 1;
   return Math.floor(numeric);
+}
+
+export function parseChargesFilter(value?: string | null): ChargesFilter {
+  if (value === "outstanding" || value === "completing-12m") return value;
+  return "all";
 }

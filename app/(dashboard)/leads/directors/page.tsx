@@ -139,6 +139,7 @@ export default function DirectorsPage({
           const page = resolvePage(first(params.page));
           const scanOffset = resolveScanOffset(first(params.scanOffset));
           const source = resolveDataSource(first(params.source));
+          const chargesOnly = first(params.chargesOnly) === "1";
           const runRequested = first(params.run) === "1";
           const rawPageSize = first(params.pageSize);
           const formPageSize =
@@ -158,7 +159,7 @@ export default function DirectorsPage({
               : [];
 
           const hasCompanyCriteria = Boolean(
-            q || residency || rawSicCodes || companyType,
+            q || residency || rawSicCodes || companyType || chargesOnly,
           );
           const shouldRun =
             mode === "officers"
@@ -182,6 +183,7 @@ export default function DirectorsPage({
             rawPageSize,
             scanOffset,
             source,
+            chargesOnly,
             runRequested,
           });
 
@@ -453,6 +455,27 @@ export default function DirectorsPage({
                       {liveConfigured ? (
                         <div>
                           <label
+                            htmlFor="company-chargesOnly"
+                            className={labelClass}
+                          >
+                            Outstanding charges
+                          </label>
+                          <select
+                            id="company-chargesOnly"
+                            name="chargesOnly"
+                            defaultValue={chargesOnly ? "1" : ""}
+                            className={selectClass}
+                          >
+                            <option value="">Any company</option>
+                            <option value="1">
+                              Outstanding charges only (Turso index)
+                            </option>
+                          </select>
+                        </div>
+                      ) : null}
+                      {liveConfigured ? (
+                        <div>
+                          <label
                             htmlFor="company-source"
                             className={labelClass}
                           >
@@ -588,6 +611,7 @@ export default function DirectorsPage({
                     rawPageSize={rawPageSize}
                     scanOffset={scanOffset}
                     source={source}
+                    chargesOnly={chargesOnly}
                     runRequested={runRequested}
                     liveConfigured={liveConfigured}
                   />
