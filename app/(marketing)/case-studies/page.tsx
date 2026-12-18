@@ -10,8 +10,6 @@ import { breadcrumbSchema, caseStudiesListSchema } from "@/lib/schema";
 import { pageMetadata } from "@/lib/seo";
 import { getProjects } from "@/lib/payload/queries";
 
-export const revalidate = 60;
-
 export const metadata: Metadata = pageMetadata({
   title: "Completed Transactions | Private Property Finance",
   description:

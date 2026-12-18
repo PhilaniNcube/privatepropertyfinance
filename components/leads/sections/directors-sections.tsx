@@ -28,10 +28,12 @@ import {
   PeopleDirectoryTable,
 } from "@/components/leads/directors-search-results";
 import {
+  buildPageHref,
   buildScanOffsetHref,
   PaginationBar,
   ScanPaginationBar,
 } from "@/components/leads/pagination-bar";
+import { NextPagePrefetcher } from "@/components/leads/next-page-prefetcher";
 import { EmptyState, Panel, Pill, Skeleton } from "@/components/leads/ui";
 
 function resolveCompanyPageSize(value: string, allowExtended: boolean): number {
@@ -248,8 +250,39 @@ export async function DirectorsResultsSection({
       ? `${result.people.length} individual${result.people.length === 1 ? "" : "s"} from companies ${(result.pagination.startIndex + 1).toLocaleString("en-GB")}–${Math.min(result.pagination.startIndex + result.pagination.pageSize, result.pagination.reachableResults).toLocaleString("en-GB")} of ${result.pagination.totalResults.toLocaleString("en-GB")}`
       : undefined;
 
+  const usesLiveApiQuota =
+    result.mode === "live" &&
+    !(result.searchMode === "companies" && result.queryKind === "turso-index");
+
+  const canPrefetchNext = !usesLiveApiQuota
+    ? true
+    : result.searchMode === "companies" && result.paginationUnit === "scan"
+      ? result.scan?.hasMoreToScan === true && result.rateLimit.remaining >= 100
+      : result.rateLimit.remaining >= Math.max(40, result.requestsUsed * 2);
+
+  const nextPageHref = !canPrefetchNext
+    ? null
+    : result.searchMode === "companies" &&
+        result.paginationUnit === "scan" &&
+        result.scan
+      ? result.scan.hasMoreToScan && result.scan.nextScanOffset !== null
+        ? buildScanOffsetHref(
+            "/leads/directors",
+            paginationQueryParams,
+            result.scan.nextScanOffset,
+          )
+        : null
+      : result.pagination.hasNextPage
+        ? buildPageHref(
+            "/leads/directors",
+            paginationQueryParams,
+            result.pagination.page + 1,
+          )
+        : null;
+
   return (
     <section className="space-y-4">
+      <NextPagePrefetcher href={nextPageHref} />
       <div className="flex flex-wrap items-start justify-between gap-3 border border-line bg-white px-4 py-3.5 sm:px-5">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -320,6 +353,7 @@ export async function DirectorsResultsSection({
               basePath="/leads/directors"
               queryParams={paginationQueryParams}
               compact
+              prefetchNext={Boolean(nextPageHref)}
             />
           ) : (
             <PaginationBar
@@ -327,6 +361,7 @@ export async function DirectorsResultsSection({
               basePath="/leads/directors"
               queryParams={paginationQueryParams}
               compact
+              prefetchNext={Boolean(nextPageHref)}
             />
           )}
         </div>
@@ -391,6 +426,7 @@ export async function DirectorsResultsSection({
                     paginationQueryParams,
                     result.scan.nextScanOffset,
                   )}
+                  prefetch={nextPageHref ? true : false}
                   className={buttonClassName({ variant: "secondary" })}
                 >
                   Scan next batch
@@ -416,6 +452,7 @@ export async function DirectorsResultsSection({
           scan={result.scan}
           basePath="/leads/directors"
           queryParams={paginationQueryParams}
+          prefetchNext={Boolean(nextPageHref)}
         />
       ) : (
         <PaginationBar
@@ -426,6 +463,7 @@ export async function DirectorsResultsSection({
             result.searchMode === "officers" ? "officers" : result.paginationUnit
           }
           summaryPrefix={companyBatchSummaryPrefix}
+          prefetchNext={Boolean(nextPageHref)}
         />
       )}
 

@@ -24,8 +24,6 @@ import {
 import { blogArticleSchema, breadcrumbSchema } from "@/lib/schema";
 import { pageMetadata } from "@/lib/seo";
 
-export const revalidate = 60;
-
 type Props = {
   params: Promise<{ slug: string }>;
 };

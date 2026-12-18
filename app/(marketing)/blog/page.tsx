@@ -11,8 +11,6 @@ import { getArticles } from "@/lib/payload/queries";
 import { blogListSchema, breadcrumbSchema } from "@/lib/schema";
 import { pageMetadata } from "@/lib/seo";
 
-export const revalidate = 60;
-
 export const metadata: Metadata = pageMetadata({
   title: "Insights & Articles | Private Property Finance",
   description:

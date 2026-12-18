@@ -27,7 +27,7 @@ function buildQueryHref(
   return qs ? `${basePath}?${qs}` : basePath;
 }
 
-function buildPageHref(
+export function buildPageHref(
   basePath: string,
   queryParams: Record<string, string | undefined>,
   targetPage: number,
@@ -88,6 +88,7 @@ export function PaginationBar({
   itemNoun = "results",
   summaryPrefix,
   compact = false,
+  prefetchNext = false,
 }: {
   pagination: PaginationMeta;
   basePath: string;
@@ -95,6 +96,7 @@ export function PaginationBar({
   itemNoun?: string;
   summaryPrefix?: string;
   compact?: boolean;
+  prefetchNext?: boolean;
 }) {
   const {
     page,
@@ -124,6 +126,7 @@ export function PaginationBar({
           {hasPreviousPage ? (
             <Link
               href={buildPageHref(basePath, queryParams, page - 1)}
+              prefetch={false}
               className={buttonClassName({ variant: "secondary", size: "sm" })}
               aria-label="Previous page"
             >
@@ -145,6 +148,7 @@ export function PaginationBar({
           {hasNextPage ? (
             <Link
               href={buildPageHref(basePath, queryParams, page + 1)}
+              prefetch={prefetchNext ? true : false}
               className={buttonClassName({ variant: "secondary", size: "sm" })}
               aria-label="Next page"
             >
@@ -207,6 +211,7 @@ export function PaginationBar({
         {hasPreviousPage ? (
           <Link
             href={buildPageHref(basePath, queryParams, page - 1)}
+            prefetch={false}
             className={buttonClassName({ variant: "secondary", size: "sm" })}
           >
             <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -239,6 +244,7 @@ export function PaginationBar({
               <Link
                 key={token}
                 href={buildPageHref(basePath, queryParams, token)}
+                prefetch={prefetchNext && token === page + 1 ? true : false}
                 aria-current={token === page ? "page" : undefined}
                 className={cn(
                   "inline-flex h-8 min-w-[2rem] items-center justify-center rounded-[3px] px-2 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ppf-mid/40",
@@ -256,6 +262,7 @@ export function PaginationBar({
         {hasNextPage ? (
           <Link
             href={buildPageHref(basePath, queryParams, page + 1)}
+            prefetch={prefetchNext ? true : false}
             className={buttonClassName({ variant: "secondary", size: "sm" })}
           >
             Next
@@ -283,11 +290,13 @@ export function ScanPaginationBar({
   basePath,
   queryParams,
   compact = false,
+  prefetchNext = false,
 }: {
   scan: ScanPaginationMeta;
   basePath: string;
   queryParams: Record<string, string | undefined>;
   compact?: boolean;
+  prefetchNext?: boolean;
 }) {
   const {
     scannedFrom,
@@ -316,6 +325,7 @@ export function ScanPaginationBar({
           {hasPreviousBatch ? (
             <Link
               href={buildScanOffsetHref(basePath, queryParams, 0)}
+              prefetch={false}
               className={buttonClassName({ variant: "secondary", size: "sm" })}
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
@@ -325,6 +335,7 @@ export function ScanPaginationBar({
           {hasMoreToScan && nextScanOffset !== null ? (
             <Link
               href={buildScanOffsetHref(basePath, queryParams, nextScanOffset)}
+              prefetch={prefetchNext ? true : false}
               className={buttonClassName({ variant: "secondary", size: "sm" })}
             >
               Next batch
@@ -364,6 +375,7 @@ export function ScanPaginationBar({
         {hasPreviousBatch ? (
           <Link
             href={buildScanOffsetHref(basePath, queryParams, 0)}
+            prefetch={false}
             className={buttonClassName({ variant: "secondary", size: "sm" })}
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -373,6 +385,7 @@ export function ScanPaginationBar({
         {hasMoreToScan && nextScanOffset !== null ? (
           <Link
             href={buildScanOffsetHref(basePath, queryParams, nextScanOffset)}
+            prefetch={prefetchNext ? true : false}
             className={buttonClassName({ variant: "secondary", size: "sm" })}
           >
             Scan next batch

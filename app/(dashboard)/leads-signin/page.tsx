@@ -7,8 +7,6 @@ import { isCompaniesHouseConfigured } from "@/lib/companies-house/client";
 import { LoginForm } from "@/components/leads/login-form";
 import { LogoMark } from "@/components/site/logo";
 
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = {
   title: "Sign in",
 };

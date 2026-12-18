@@ -1,11 +1,13 @@
+import { cacheLife } from "next/cache";
 import { SITE } from "@/lib/content/site";
 import { SERVICES } from "@/lib/content/services";
 import { CASE_STUDIES } from "@/lib/content/case-studies";
 import { TEAM, PRINCIPLES, REVIEWERS } from "@/lib/content/team";
 
-export const dynamic = "force-static";
+async function buildLlmsFullTxt(): Promise<string> {
+  "use cache";
+  cacheLife("max");
 
-export async function GET() {
   const activeTeam = TEAM.filter((m) => m.includeInPersonSchema !== false);
 
   const lines: string[] = [
@@ -123,7 +125,13 @@ export async function GET() {
   lines.push(SITE.riskWarning);
   lines.push("");
 
-  return new Response(lines.join("\n"), {
+  return lines.join("\n");
+}
+
+export async function GET() {
+  const body = await buildLlmsFullTxt();
+
+  return new Response(body, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=3600, s-maxage=86400",

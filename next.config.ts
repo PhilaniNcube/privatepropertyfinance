@@ -25,6 +25,7 @@ if (process.env.R2_PUBLIC_URL) {
 }
 
 const nextConfig: NextConfig = {
+  cacheComponents: true,
   poweredByHeader: false,
   experimental: {
     globalNotFound: true,

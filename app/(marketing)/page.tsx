@@ -24,8 +24,6 @@ import { pageMetadata } from "@/lib/seo";
 import { SERVICES } from "@/lib/content/services";
 import { getHomeProjects } from "@/lib/payload/queries";
 
-export const revalidate = 60;
-
 export const metadata: Metadata = pageMetadata({
   title: "Private Property Finance | UK Property Finance Broker",
   description:

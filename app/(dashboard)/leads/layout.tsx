@@ -3,8 +3,6 @@ import { requireLeadUser } from "@/lib/leads/auth";
 import { isCompaniesHouseConfigured } from "@/lib/companies-house/client";
 import { DashboardShell } from "@/components/leads/dashboard-shell";
 
-export const dynamic = "force-dynamic";
-
 export default async function LeadsProtectedLayout({
   children,
 }: {
