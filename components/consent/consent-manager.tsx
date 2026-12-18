@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { GoogleTagManager } from "@next/third-parties/google";
 import { Cookie, X } from "lucide-react";
 import { trackContactClick } from "@/lib/gtm";
+import { trackTikTokPageView, updateTikTokConsent } from "@/lib/tiktok";
 
 type ConsentChoice = {
   analytics: boolean;
+  marketing?: boolean;
   decidedAt: string;
 };
 
@@ -34,16 +37,23 @@ export function ConsentManager() {
   const [choice, setChoice] = useState<ConsentChoice | null | undefined>(undefined);
   const [panelOpen, setPanelOpen] = useState(false);
   const [analytics, setAnalytics] = useState(false);
+  const [marketing, setMarketing] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const pathname = usePathname();
+  const previousPathname = useRef<string | null>(null);
 
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored) as ConsentChoice;
+        const savedAnalytics = Boolean(parsed.analytics);
+        const savedMarketing = Boolean(parsed.marketing);
         setChoice(parsed);
-        setAnalytics(Boolean(parsed.analytics));
-        updateGoogleConsent(Boolean(parsed.analytics));
+        setAnalytics(savedAnalytics);
+        setMarketing(savedMarketing);
+        updateGoogleConsent(savedAnalytics);
+        updateTikTokConsent(savedMarketing);
       } else {
         setChoice(null);
       }
@@ -74,9 +84,23 @@ export function ConsentManager() {
     };
   }, []);
 
-  const save = (nextAnalytics: boolean) => {
+  useEffect(() => {
+    if (previousPathname.current === null) {
+      previousPathname.current = pathname;
+      return;
+    }
+    if (previousPathname.current !== pathname) {
+      previousPathname.current = pathname;
+      if (choice === null || choice?.marketing) {
+        trackTikTokPageView();
+      }
+    }
+  }, [pathname, choice]);
+
+  const save = (nextAnalytics: boolean, nextMarketing: boolean) => {
     const next: ConsentChoice = {
       analytics: nextAnalytics,
+      marketing: nextMarketing,
       decidedAt: new Date().toISOString(),
     };
     try {
@@ -86,9 +110,11 @@ export function ConsentManager() {
     }
     setChoice(next);
     setAnalytics(nextAnalytics);
+    setMarketing(nextMarketing);
     setPanelOpen(false);
     setIsSettingsOpen(false);
     updateGoogleConsent(nextAnalytics);
+    updateTikTokConsent(nextMarketing);
   };
 
   const visible = choice === null || isSettingsOpen;
@@ -115,7 +141,8 @@ export function ConsentManager() {
                   <p className="mt-1 text-[length:var(--text-sm)] leading-relaxed text-cream/85">
                     We use essential cookies to make the site work. With your
                     permission, we also use Google Analytics to understand how
-                    the site is used. You can accept, reject or manage this now, and
+                    the site is used and the TikTok Pixel to measure campaign
+                    performance. You can accept, reject or manage this now, and
                     change it at any time.{" "}
                     <Link href="/cookie-policy" className="underline decoration-cream/40 underline-offset-2 hover:text-cream">
                       Cookie Policy
@@ -144,6 +171,19 @@ export function ConsentManager() {
                           Google Analytics, loaded through Google Tag Manager.
                         </span>
                       </label>
+                      <label className="flex items-start gap-3 text-[length:var(--text-sm)] text-cream/85">
+                        <input
+                          type="checkbox"
+                          checked={marketing}
+                          onChange={(event) => setMarketing(event.target.checked)}
+                          className="mt-1 h-4 w-4 accent-[#A7D7CE]"
+                        />
+                        <span>
+                          <span className="font-semibold text-cream">Marketing</span>
+                          <br />
+                          TikTok Pixel, used to measure campaign performance.
+                        </span>
+                      </label>
                     </div>
                   ) : null}
                 </div>
@@ -151,18 +191,18 @@ export function ConsentManager() {
 
               <div className="flex shrink-0 flex-wrap items-center gap-2.5">
                 {panelOpen ? (
-                  <button type="button" onClick={() => save(analytics)} className="btn-light min-h-10 px-4 py-2 text-[length:var(--text-sm)]">
+                  <button type="button" onClick={() => save(analytics, marketing)} className="btn-light min-h-10 px-4 py-2 text-[length:var(--text-sm)]">
                     Save choices
                   </button>
                 ) : (
                   <>
-                    <button type="button" onClick={() => save(false)} className="btn min-h-10 border-cream/45 bg-transparent px-4 py-2 text-[length:var(--text-sm)] text-cream hover:bg-cream hover:text-ppf-green">
+                    <button type="button" onClick={() => save(false, false)} className="btn min-h-10 border-cream/45 bg-transparent px-4 py-2 text-[length:var(--text-sm)] text-cream hover:bg-cream hover:text-ppf-green">
                       Reject
                     </button>
                     <button type="button" onClick={() => setPanelOpen(true)} className="btn min-h-10 border-cream/45 bg-transparent px-4 py-2 text-[length:var(--text-sm)] text-cream hover:bg-cream hover:text-ppf-green">
                       Manage
                     </button>
-                    <button type="button" onClick={() => save(true)} className="btn-light min-h-10 px-4 py-2 text-[length:var(--text-sm)]">
+                    <button type="button" onClick={() => save(true, true)} className="btn-light min-h-10 px-4 py-2 text-[length:var(--text-sm)]">
                       Accept
                     </button>
                   </>

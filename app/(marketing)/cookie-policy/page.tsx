@@ -21,7 +21,7 @@ export default function CookiePolicyPage() {
     <LegalPage
       title="Cookie Policy"
       intro="What we store on your device, why, and how you can change your choice at any time."
-      updated="10 November 2026"
+      updated="18 December 2026"
       path="/cookie-policy"
     >
       <h2>What cookies are</h2>
@@ -33,11 +33,11 @@ export default function CookiePolicyPage() {
 
       <h2>Your choice</h2>
       <p>
-        When you first visit, we ask whether you accept analytics cookies. You
-        can accept, reject or manage your choice, and reject is as easy as
-        accept. We remember your choice in your browser&apos;s local storage
-        under the key <strong>ppf-consent-v1</strong>. That storage is essential
-        to respect your decision, so it stays.
+        When you first visit, we ask whether you accept analytics and marketing
+        cookies. You can accept, reject or manage your choice, and reject is as
+        easy as accept. We remember your choice in your browser&apos;s local
+        storage under the key <strong>ppf-consent-v1</strong>. That storage is
+        essential to respect your decision, so it stays.
       </p>
       <p>
         Change your choice at any time:{" "}
@@ -73,6 +73,30 @@ export default function CookiePolicyPage() {
           rel="noreferrer"
         >
           policies.google.com/privacy
+        </a>
+        .
+      </p>
+
+      <h2>Marketing cookies</h2>
+      <p>
+        If you accept marketing cookies, we enable the TikTok Pixel to measure
+        campaign performance and understand how visitors interact with the site.
+      </p>
+      <p>
+        Before you make a choice, TikTok Pixel consent is held using{" "}
+        <strong>holdConsent</strong> so marketing cookies such as{" "}
+        <strong>_ttp</strong> are not set and events are not dispatched. If you
+        reject marketing cookies, consent is revoked. If you accept, consent is
+        granted.
+      </p>
+      <p>
+        TikTok&apos;s own privacy information is available at{" "}
+        <a
+          href="https://www.tiktok.com/legal/page/eea/privacy-policy/en"
+          target="_blank"
+          rel="noreferrer"
+        >
+          tiktok.com/legal/page/eea/privacy-policy/en
         </a>
         .
       </p>
