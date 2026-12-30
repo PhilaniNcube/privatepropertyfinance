@@ -64,7 +64,7 @@ An internal, authenticated lead-intelligence dashboard lives under `app/(dashboa
 - GTM container `GTM-N255JSLF` is loaded only after analytics consent.
 - Consent Mode v2 defaults are set to denied in the root layout.
 - The cookie banner offers Accept, Reject and Manage, and the choice can be changed from the footer.
-- Events: `generate_lead` and `calculator_start` (with `deal_type`), plus `contact_click` for phone, email and WhatsApp links. See `lib/gtm.ts`.
+- Events: `page_view` (on client-side navigations), `generate_lead` and `calculator_start` (with `deal_type`), plus `contact_click` for phone, email and WhatsApp links. See `lib/gtm.ts`.
 
 ## SEO
 

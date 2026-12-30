@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { GoogleTagManager } from "@next/third-parties/google";
 import { Cookie, X } from "lucide-react";
-import { trackContactClick } from "@/lib/gtm";
+import { trackContactClick, trackPageView } from "@/lib/gtm";
 import { trackTikTokPageView, updateTikTokConsent } from "@/lib/tiktok";
 
 type ConsentChoice = {
@@ -33,14 +33,70 @@ function updateGoogleConsent(analytics: boolean) {
   });
 }
 
+function NavigationTracker({
+  analyticsEnabled,
+  marketingEnabled,
+}: {
+  analyticsEnabled: boolean;
+  marketingEnabled: boolean;
+}) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const search = searchParams.toString();
+  const currentUrl = search ? `${pathname}?${search}` : pathname;
+
+  const previousUrlRef = useRef<string | null>(null);
+  const previousLocationRef = useRef<string | null>(null);
+  const analyticsEnabledRef = useRef(analyticsEnabled);
+  const marketingEnabledRef = useRef(marketingEnabled);
+
+  analyticsEnabledRef.current = analyticsEnabled;
+  marketingEnabledRef.current = marketingEnabled;
+
+  useEffect(() => {
+    if (previousUrlRef.current === null) {
+      previousUrlRef.current = currentUrl;
+      previousLocationRef.current = window.location.href;
+      return;
+    }
+
+    if (previousUrlRef.current === currentUrl) {
+      return;
+    }
+
+    const referrer = previousLocationRef.current ?? undefined;
+    previousUrlRef.current = currentUrl;
+
+    const timeoutId = window.setTimeout(() => {
+      const pageLocation = window.location.href;
+      previousLocationRef.current = pageLocation;
+
+      if (analyticsEnabledRef.current) {
+        trackPageView({
+          pagePath: currentUrl,
+          pageLocation,
+          pageTitle: document.title,
+          pageReferrer: referrer,
+        });
+      }
+
+      if (marketingEnabledRef.current) {
+        trackTikTokPageView();
+      }
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [currentUrl]);
+
+  return null;
+}
+
 export function ConsentManager() {
   const [choice, setChoice] = useState<ConsentChoice | null | undefined>(undefined);
   const [panelOpen, setPanelOpen] = useState(false);
   const [analytics, setAnalytics] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const pathname = usePathname();
-  const previousPathname = useRef<string | null>(null);
 
   useEffect(() => {
     try {
@@ -84,19 +140,6 @@ export function ConsentManager() {
     };
   }, []);
 
-  useEffect(() => {
-    if (previousPathname.current === null) {
-      previousPathname.current = pathname;
-      return;
-    }
-    if (previousPathname.current !== pathname) {
-      previousPathname.current = pathname;
-      if (choice === null || choice?.marketing) {
-        trackTikTokPageView();
-      }
-    }
-  }, [pathname, choice]);
-
   const save = (nextAnalytics: boolean, nextMarketing: boolean) => {
     const next: ConsentChoice = {
       analytics: nextAnalytics,
@@ -122,6 +165,12 @@ export function ConsentManager() {
   return (
     <>
       {choice?.analytics ? <GoogleTagManager gtmId={GTM_ID} /> : null}
+      <Suspense fallback={null}>
+        <NavigationTracker
+          analyticsEnabled={Boolean(choice?.analytics)}
+          marketingEnabled={choice === null || Boolean(choice?.marketing)}
+        />
+      </Suspense>
 
       {visible ? (
         <div

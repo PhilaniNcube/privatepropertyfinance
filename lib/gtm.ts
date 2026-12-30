@@ -36,3 +36,25 @@ export const trackContactClick = (method: "phone" | "email" | "whatsapp") => {
     contact_method: method,
   });
 };
+
+export type PageViewPayload = {
+  pagePath: string;
+  pageLocation: string;
+  pageTitle: string;
+  pageReferrer?: string;
+};
+
+export const trackPageView = ({
+  pagePath,
+  pageLocation,
+  pageTitle,
+  pageReferrer,
+}: PageViewPayload) => {
+  gtmPush({
+    event: "page_view",
+    page_path: pagePath,
+    page_location: pageLocation,
+    page_title: pageTitle,
+    ...(pageReferrer ? { page_referrer: pageReferrer } : {}),
+  });
+};
